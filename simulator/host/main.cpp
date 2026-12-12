@@ -60,7 +60,7 @@ struct Script {
     std::vector<std::vector<std::string>> cmds;
     size_t pc = 0;
     uint64_t resumeAt = 0;
-    int pendingRelease = 0; // 1 = touch, 2 = boot
+    int pendingRelease = 0; // 1 = touch, 2 = boot, 3 = pwr
     // A swipe in progress: the finger travels from (sx0, sy0) to (sx1, sy1).
     bool swiping = false;
     int sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0;
@@ -103,6 +103,7 @@ struct Script {
         if (now < resumeAt) return true;
         if (pendingRelease == 1) sim::touchSet(false, 0, 0);
         if (pendingRelease == 2) pressBoot(false);
+        if (pendingRelease == 3) sim::pmu.pkeyDown = false;
         if (pendingRelease) {
             pendingRelease = 0;
             resumeAt = now + 150;
@@ -127,8 +128,11 @@ struct Script {
             pressBoot(true);
             pendingRelease = 2;
             resumeAt = now + arg(1, 150);
-        } else if (op == "pwr") sim::pmu.pkeyShort = true;
-        else if (op == "pwrlong") sim::pmu.pkeyLong = true;
+        } else if (op == "pwr" || op == "pwrlong") {
+            sim::pmu.pkeyDown = true;
+            pendingRelease = 3;
+            resumeAt = now + arg(1, op == "pwr" ? 300 : 3500);
+        }
         else if (op == "battery") sim::pmu.percent = arg(1, 50);
         else if (op == "charging") sim::pmu.charging = arg(1, 1) != 0;
         else if (op == "corners") sim::opt.cornerMode = arg(1, 1);
@@ -217,7 +221,6 @@ int main(int argc, char **argv) {
 
     bool running = true;
     bool mouseDown = false;
-    uint64_t escDownAt = 0;
     int shots = 0;
     while (running) {
         if (window) {
@@ -245,7 +248,7 @@ int main(int argc, char **argv) {
                         switch (e.key.keysym.sym) {
                             case SDLK_RETURN:
                             case SDLK_SPACE: pressBoot(true); break;
-                            case SDLK_ESCAPE: escDownAt = sim::nowMicros(); break;
+                            case SDLK_ESCAPE: sim::pmu.pkeyDown = true; break;
                             case SDLK_F1: sim::opt.cornerMode = (sim::opt.cornerMode + 1) % 3; break;
                             case SDLK_F2: screenshot(frame, "screenshot-" + std::to_string(++shots) + ".png"); break;
                             case SDLK_F3:
@@ -266,10 +269,7 @@ int main(int argc, char **argv) {
                         switch (e.key.keysym.sym) {
                             case SDLK_RETURN:
                             case SDLK_SPACE: pressBoot(false); break;
-                            case SDLK_ESCAPE:
-                                if (sim::nowMicros() - escDownAt >= 1000000) sim::pmu.pkeyLong = true;
-                                else sim::pmu.pkeyShort = true;
-                                break;
+                            case SDLK_ESCAPE: sim::pmu.pkeyDown = false; break;
                             default: break;
                         }
                         break;

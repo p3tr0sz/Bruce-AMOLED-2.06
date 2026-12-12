@@ -189,9 +189,9 @@ void _setup_gpio() {
         PPM.enableBattVoltageMeasure();
         PPM.enableSystemVoltageMeasure();
         PPM.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
-        // The power key is not a GPIO: the AXP2101 reports a short press through this flag,
-        // read in InputHandler()
-        PPM.enableIRQ(XPOWERS_AXP2101_PKEY_SHORT_IRQ);
+        // The power key is not a GPIO: the AXP2101 reports its press and release through
+        // these flags, read in InputHandler()
+        PPM.enableIRQ(XPOWERS_AXP2101_PKEY_NEGATIVE_IRQ | XPOWERS_AXP2101_PKEY_POSITIVE_IRQ);
         PPM.clearIrqStatus();
         pmuReady = true;
     } else {
@@ -254,6 +254,7 @@ void _post_setup_gpio() {
 ** Description:   Delivers the battery value from 1-100
 ***************************************************************************************/
 int getBattery() {
+    SysI2CGuard bus;
     int percent = PPM.getBatteryPercent();
     return (percent < 0) ? 0 : (percent >= 100) ? 100 : percent;
 }
@@ -279,6 +280,7 @@ void InputHandler(void) {
     const unsigned long now = millis();
     if (now - readMs >= (now - contactMs < 500 ? 15UL : 40UL)) {
         readMs = now;
+        SysI2CGuard bus; // touch and haptic are on the bus the main task reads the RTC from
         BruceTouchPoint t;
         const bool down = hal_touch_read(touchCfg(), t);
         if (down) contactMs = now;
@@ -293,14 +295,28 @@ void InputHandler(void) {
     }
     hal_buttons_poll_1(buttonsCfg());
 
-    // Power key: a short press opens the power menu (a long one is the PMU's own power off)
-    static unsigned long pmuMs = 0;
+    // Power key: held for 3 s it opens the power menu; a short press only wakes the screen.
+    // It is not a GPIO: the AXP2101 reports the press and the release, read here. (Held for
+    // 6 s the PMU cuts the power by itself.)
+    static unsigned long pmuMs = 0, keyDownMs = 0;
     if (pmuReady && now - pmuMs > 150) {
         pmuMs = now;
-        PPM.getIrqStatus();
-        if (PPM.isPekeyShortPressIrq()) {
-            PPM.clearIrqStatus();
-            if (!wakeUpScreen()) requestPowerMenu();
+        bool pressed = false, released = false;
+        {
+            SysI2CGuard bus;
+            PPM.getIrqStatus();
+            pressed = PPM.isPekeyNegativeIrq();
+            released = PPM.isPekeyPositiveIrq();
+            if (pressed || released) PPM.clearIrqStatus();
+        }
+        if (pressed) {
+            wakeUpScreen();
+            keyDownMs = now | 1;
+        }
+        if (released) keyDownMs = 0;
+        if (keyDownMs && now - keyDownMs >= 3000) {
+            keyDownMs = 0;
+            requestPowerMenu();
         }
     }
 }
@@ -326,7 +342,10 @@ void powerOff() {
 ** Function name: isCharging()
 ** Description:   Determines if the device is charging
 ***************************************************************************************/
-bool isCharging() { return PPM.isCharging(); }
+bool isCharging() {
+    SysI2CGuard bus;
+    return PPM.isCharging();
+}
 
 /*********************************************************************
 ** Function: _setup_codec_speaker

@@ -164,7 +164,7 @@ void _setup_gpio() {
         // The PWR key is not a GPIO: the AXP2101 reports it through the PKEY
         // bits of its interrupt status, read in InputHandler().
         PMU.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
-        PMU.enableIRQ(XPOWERS_AXP2101_PKEY_SHORT_IRQ);
+        PMU.enableIRQ(XPOWERS_AXP2101_PKEY_NEGATIVE_IRQ | XPOWERS_AXP2101_PKEY_POSITIVE_IRQ);
         PMU.clearIrqStatus();
     } else {
         Serial.println("AXP2101 not found");
@@ -240,18 +240,26 @@ void InputHandler(void) {
     if (down) hal_canvas_flush_wake();
     hal_touch_gesture_feed(down, t);
 
-    // PWR key: a short press opens the power menu (back is a swipe to the right)
-    static unsigned long pmuTm = 0;
+    // PWR key: held for 3 s it opens the power menu; a short press only wakes the screen
+    // (back is a swipe to the right)
+    static unsigned long pmuTm = 0, keyDownMs = 0;
     if (pmuReady && millis() - pmuTm > 150) {
         pmuTm = millis();
         i2cLock();
         PMU.getIrqStatus();
-        const bool shortPress = PMU.isPekeyShortPressIrq();
-        if (shortPress) PMU.clearIrqStatus();
+        const bool pressed = PMU.isPekeyNegativeIrq();
+        const bool released = PMU.isPekeyPositiveIrq();
+        if (pressed || released) PMU.clearIrqStatus();
         i2cUnlock();
-        if (shortPress) {
+        if (pressed) {
             hal_canvas_flush_wake();
-            if (!wakeUpScreen()) requestPowerMenu();
+            wakeUpScreen();
+            keyDownMs = pmuTm | 1;
+        }
+        if (released) keyDownMs = 0;
+        if (keyDownMs && pmuTm - keyDownMs >= 3000) {
+            keyDownMs = 0;
+            requestPowerMenu();
         }
     }
 

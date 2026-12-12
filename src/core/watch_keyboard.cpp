@@ -190,9 +190,25 @@ void drawKeys() {
     for (int i = 0; i < keyCount; i++) drawKey(keys[i], false);
 }
 
+// A masked field gets a show / hide button between the text and OK
+bool masked = false;
+const int EYE_W = 64;
 inline int fieldX() { return SIDE + 16; }
-inline int fieldW() { return tftWidth - 2 * (SIDE + 16) - OK_W - KEY_GAP; }
-inline int okX() { return fieldX() + fieldW() + KEY_GAP; }
+inline int fieldW() {
+    return tftWidth - 2 * (SIDE + 16) - OK_W - KEY_GAP - (masked ? EYE_W + KEY_GAP : 0);
+}
+inline int eyeX() { return fieldX() + fieldW() + KEY_GAP; }
+inline int okX() { return eyeX() + (masked ? EYE_W + KEY_GAP : 0); }
+
+void drawEye(bool reveal) {
+    if (!masked) return;
+    const uint16_t fill = blendColors(bruceConfig.bgColor, bruceConfig.priColor, reveal ? 200 : 60);
+    tft.fillRoundRect(eyeX(), FIELD_Y, EYE_W, FIELD_H, 16, fill);
+    // What a tap gives: the letters while hidden, the stars while shown
+    tft.setTextSize(FP);
+    tft.setTextColor(reveal ? bruceConfig.bgColor : bruceConfig.priColor, fill);
+    tft.drawCentreString(reveal ? "***" : "abc", eyeX() + EYE_W / 2, FIELD_Y + (FIELD_H - LH * FP) / 2 + 1, 1);
+}
 
 void drawField(const String &text, bool mask, bool reveal) {
     const uint16_t fill = blendColors(bruceConfig.bgColor, bruceConfig.priColor, 25);
@@ -242,9 +258,11 @@ String watchKeyboard(const String &initial, int maxSize, const String &title, bo
     const bool zonesBefore = touchZoneOutsideFooterEnabled;
     touchZoneOutsideFooterEnabled = false; // taps are hit-tested here, not turned into keys
 
+    masked = mask;
     tft.fillScreen(bruceConfig.bgColor);
     drawTitle(title);
     drawField(text, mask, reveal);
+    drawEye(reveal);
     drawOk(false);
     build(view, 0);
     drawKeys();
@@ -288,9 +306,10 @@ String watchKeyboard(const String &initial, int maxSize, const String &title, bo
                     delay(90);
                     break;
                 }
-                if (mask && nowMs - lastTapMs > 300) { // show / hide the password
+                if (mask && nowMs - lastTapMs > 300) { // the button, or the field itself: show / hide
                     reveal = !reveal;
                     drawField(text, mask, reveal);
+                    drawEye(reveal);
                 }
                 lastTapMs = nowMs;
                 continue;

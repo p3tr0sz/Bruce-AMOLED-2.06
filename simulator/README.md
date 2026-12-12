@@ -20,7 +20,7 @@ PNGdec, ...) and takes a couple of minutes.
 | --- | --- |
 | Mouse click / drag | Finger on the touch panel: tap / swipe (a swipe to the right goes back) |
 | `Enter` / `Space` | BOOT button (select) |
-| `Esc` | PWR button (power menu); hold for 1 s for a long press |
+| `Esc` | PWR button: hold for 3 s for the power menu |
 | `F1` | Corners: bezel mask / x-ray / raw panel |
 | `F2` | Save `screenshot-N.png` |
 | `F3` | Toggle the strict CO5300 model |
@@ -82,7 +82,7 @@ simulator/build/bruce-sim --data simulator/data --headless \
 | `tap <x> <y> [ms]` | Touch at panel coordinates |
 | `swipe <x1> <y1> <x2> <y2> [ms]` | Drag the finger between two points (default 250 ms) |
 | `boot [ms]` | Press BOOT |
-| `pwr` / `pwrlong` | Short / long press of PWR |
+| `pwr` / `pwrlong` | Short press of PWR / held for 3.5 s (power menu) |
 | `battery <0-100>`, `charging <0\|1>` | Battery state |
 | `corners <0\|1\|2>` | Raw / bezel mask / x-ray |
 | `strict <0\|1>` | Strict panel model |

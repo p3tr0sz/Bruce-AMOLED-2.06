@@ -182,6 +182,18 @@ bool __attribute__((weak)) releaseBoardI2CBus(TwoWire *wire) {
 
 void setSysI2CBus(TwoWire *wire) { sysWire = wire; }
 
+static SemaphoreHandle_t sysI2CGuardMutex = nullptr;
+
+void sysI2CLock() {
+    // First taken during setup, before the input task exists, so creating it here is safe
+    if (sysI2CGuardMutex == nullptr) sysI2CGuardMutex = xSemaphoreCreateRecursiveMutex();
+    xSemaphoreTakeRecursive(sysI2CGuardMutex, portMAX_DELAY);
+}
+
+void sysI2CUnlock() {
+    if (sysI2CGuardMutex) xSemaphoreGiveRecursive(sysI2CGuardMutex);
+}
+
 TwoWire *getSysI2CBus() {
 #ifdef BRUCE_HAS_M5UNIFIED
     return sysWireAdapter();

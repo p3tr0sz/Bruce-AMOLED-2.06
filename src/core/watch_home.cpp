@@ -267,11 +267,16 @@ void watchHome() {
     unsigned long batteryMs = millis();
     hal_touch_gesture_cancel();
 
+    unsigned long clockMs = millis();
     for (;;) {
-        const struct tm t = now();
-        if (t.tm_min != shown.tm_min || t.tm_hour != shown.tm_hour || t.tm_mday != shown.tm_mday) {
-            shown = t;
-            drawTime(shown);
+        // The RTC is an I2C chip on the bus the touch panel is on: twice a second is plenty
+        if (millis() - clockMs >= 500) {
+            clockMs = millis();
+            const struct tm t = now();
+            if (t.tm_min != shown.tm_min || t.tm_hour != shown.tm_hour || t.tm_mday != shown.tm_mday) {
+                shown = t;
+                drawTime(shown);
+            }
         }
         if (millis() - batteryMs > 30000) {
             batteryMs = millis();

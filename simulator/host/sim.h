@@ -48,8 +48,7 @@ struct Pmu {
     std::atomic<int> percent{87};
     std::atomic<bool> batteryPresent{true};
     std::atomic<bool> charging{false};
-    std::atomic<bool> pkeyShort{false};
-    std::atomic<bool> pkeyLong{false};
+    std::atomic<bool> pkeyDown{false}; // the PWR key is held
     std::atomic<bool> shutdown{false};
 };
 extern Pmu pmu;

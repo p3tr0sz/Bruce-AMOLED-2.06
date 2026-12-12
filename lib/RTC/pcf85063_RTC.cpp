@@ -1,5 +1,16 @@
 #include "pcf85063_RTC.h"
 
+// The RTC shares its bus with chips that another task polls (touch, PMU): see
+// sysI2CLock() in src/core/bus_HAL.h, defined by the firmware.
+void sysI2CLock();
+void sysI2CUnlock();
+namespace {
+struct BusGuard {
+    BusGuard() { sysI2CLock(); }
+    ~BusGuard() { sysI2CUnlock(); }
+};
+} // namespace
+
 #ifndef RTC_SDA
 #define RTC_SDA 21
 #endif
@@ -8,6 +19,7 @@
 #endif
 
 void pcf85063_RTC::begin(void) {
+    BusGuard bus;
     wr->begin(RTC_SDA, RTC_SCL);
 
     // Initialize PCF85063 with basic settings
@@ -18,6 +30,7 @@ void pcf85063_RTC::begin(void) {
 }
 
 void pcf85063_RTC::GetPcf85063Time(void) {
+    BusGuard bus;
     wr->beginTransmission(PCF85063_ADDR);
     wr->write(PCF85063_REG_SC);
     wr->endTransmission();
@@ -80,6 +93,7 @@ uint8_t pcf85063_RTC::ByteToBcd2(uint8_t Value) {
 }
 
 void pcf85063_RTC::GetTime(RTC_TimeTypeDef *RTC_TimeStruct) {
+    BusGuard bus;
     uint8_t buf[3] = {0};
 
     wr->beginTransmission(PCF85063_ADDR);
@@ -99,6 +113,7 @@ void pcf85063_RTC::GetTime(RTC_TimeTypeDef *RTC_TimeStruct) {
 }
 
 void pcf85063_RTC::SetTime(RTC_TimeTypeDef *RTC_TimeStruct) {
+    BusGuard bus;
     if (RTC_TimeStruct == NULL) return;
 
     // Stop the clock to ensure atomic update
@@ -117,6 +132,7 @@ void pcf85063_RTC::SetTime(RTC_TimeTypeDef *RTC_TimeStruct) {
 }
 
 void pcf85063_RTC::GetDate(RTC_DateTypeDef *RTC_DateStruct) {
+    BusGuard bus;
     uint8_t buf[4] = {0};
 
     wr->beginTransmission(PCF85063_ADDR);
@@ -138,6 +154,7 @@ void pcf85063_RTC::GetDate(RTC_DateTypeDef *RTC_DateStruct) {
 }
 
 void pcf85063_RTC::SetDate(RTC_DateTypeDef *RTC_DateStruct) {
+    BusGuard bus;
     if (RTC_DateStruct == NULL) return;
 
     // Stop the clock to ensure atomic update
@@ -157,6 +174,7 @@ void pcf85063_RTC::SetDate(RTC_DateTypeDef *RTC_DateStruct) {
 }
 
 void pcf85063_RTC::WriteReg(uint8_t reg, uint8_t data) {
+    BusGuard bus;
     wr->beginTransmission(PCF85063_ADDR);
     wr->write(reg);
     wr->write(data);
@@ -164,6 +182,7 @@ void pcf85063_RTC::WriteReg(uint8_t reg, uint8_t data) {
 }
 
 uint8_t pcf85063_RTC::ReadReg(uint8_t reg) {
+    BusGuard bus;
     wr->beginTransmission(PCF85063_ADDR);
     wr->write(reg);
     wr->endTransmission(false);
@@ -172,6 +191,7 @@ uint8_t pcf85063_RTC::ReadReg(uint8_t reg) {
 }
 
 int pcf85063_RTC::SetAlarmIRQ(int afterSeconds) {
+    BusGuard bus;
     // Clear any existing alarm interrupt
     uint8_t ctrl2 = ReadReg(PCF85063_REG_CTRL2);
 
@@ -209,12 +229,14 @@ int pcf85063_RTC::SetAlarmIRQ(int afterSeconds) {
 }
 
 void pcf85063_RTC::clearIRQ() {
+    BusGuard bus;
     uint8_t ctrl2 = ReadReg(PCF85063_REG_CTRL2);
     ctrl2 &= 0x7D; // Clear TF and AF flags
     WriteReg(PCF85063_REG_CTRL2, ctrl2);
 }
 
 void pcf85063_RTC::disableIRQ() {
+    BusGuard bus;
     clearIRQ();
     uint8_t ctrl2 = ReadReg(PCF85063_REG_CTRL2);
     ctrl2 &= 0x7E; // Clear TIE and AIE
@@ -223,6 +245,7 @@ void pcf85063_RTC::disableIRQ() {
 
 // PCF85063 specific functions
 void pcf85063_RTC::setClockOutput(uint8_t frequency) {
+    BusGuard bus;
     uint8_t ctrl2 = ReadReg(PCF85063_REG_CTRL2);
     ctrl2 &= 0xF8; // Clear COF bits
     ctrl2 |= (frequency & 0x07);
@@ -230,6 +253,7 @@ void pcf85063_RTC::setClockOutput(uint8_t frequency) {
 }
 
 void pcf85063_RTC::setBatteryLowDetection(bool enable) {
+    BusGuard bus;
     uint8_t ctrl1 = ReadReg(PCF85063_REG_CTRL1);
     if (enable) {
         ctrl1 |= 0x04; // Set BLF bit
@@ -240,12 +264,14 @@ void pcf85063_RTC::setBatteryLowDetection(bool enable) {
 }
 
 void pcf85063_RTC::reset() {
+    BusGuard bus;
     // Software reset - clear all registers to default values
     WriteReg(PCF85063_REG_CTRL1, 0x58); // Default value with software reset
     delay(10);                          // Give time for reset
 }
 
 struct tm pcf85063_RTC::getTimeStruct() {
+    BusGuard bus;
     RTC_TimeTypeDef timeStruct;
     RTC_DateTypeDef dateStruct;
     struct tm timeinfo = {0};

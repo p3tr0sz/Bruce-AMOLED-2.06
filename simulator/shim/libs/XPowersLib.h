@@ -6,8 +6,8 @@
 
 #define AXP2101_SLAVE_ADDRESS 0x34
 #define XPOWERS_AXP2101_ALL_IRQ 0xFFFFFFFFull
-#define XPOWERS_AXP2101_PKEY_SHORT_IRQ (1ull << 11)
-#define XPOWERS_AXP2101_PKEY_LONG_IRQ (1ull << 12)
+#define XPOWERS_AXP2101_PKEY_POSITIVE_IRQ (1ull << 8) // released
+#define XPOWERS_AXP2101_PKEY_NEGATIVE_IRQ (1ull << 9) // pressed
 
 class XPowersAXP2101 {
 public:
@@ -21,14 +21,18 @@ public:
     void enableCellbatteryCharge() {}
     void enableIRQ(uint64_t) {}
     void disableIRQ(uint64_t) {}
-    void clearIrqStatus() { _short = _long = false; }
+    void clearIrqStatus() { _pressed = _released = false; }
     uint64_t getIrqStatus() {
-        _short = sim::pmu.pkeyShort.exchange(false);
-        _long = sim::pmu.pkeyLong.exchange(false);
-        return (_short ? XPOWERS_AXP2101_PKEY_SHORT_IRQ : 0) | (_long ? XPOWERS_AXP2101_PKEY_LONG_IRQ : 0);
+        // The chip latches the edges of the key; here they come from its state
+        const bool down = sim::pmu.pkeyDown;
+        if (down && !_wasDown) _pressed = true;
+        if (!down && _wasDown) _released = true;
+        _wasDown = down;
+        return (_pressed ? XPOWERS_AXP2101_PKEY_NEGATIVE_IRQ : 0) |
+               (_released ? XPOWERS_AXP2101_PKEY_POSITIVE_IRQ : 0);
     }
-    bool isPekeyShortPressIrq() { return _short; }
-    bool isPekeyLongPressIrq() { return _long; }
+    bool isPekeyNegativeIrq() { return _pressed; }
+    bool isPekeyPositiveIrq() { return _released; }
     int getBatteryPercent() { return sim::pmu.batteryPresent ? sim::pmu.percent.load() : -1; }
     bool isBatteryConnect() { return sim::pmu.batteryPresent; }
     bool isCharging() { return sim::pmu.charging; }
@@ -39,5 +43,5 @@ public:
     void shutdown() { sim::pmu.shutdown = true; }
 
 private:
-    bool _short = false, _long = false;
+    bool _pressed = false, _released = false, _wasDown = false;
 };

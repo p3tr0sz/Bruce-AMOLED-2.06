@@ -25,6 +25,17 @@ void setSysI2CBus(TwoWire *wire);
 // Returns the TwoWire instance currently wired to sys_i2c.
 TwoWire *getSysI2CBus();
 
+// One user of the system I2C bus at a time. Arduino's Wire is not re-entrant: a board whose
+// InputHandler task reads a touch controller or a PMU on the bus the main task reads the RTC
+// or the battery from must take this around every transaction, in both tasks, or transfers get
+// corrupted and the bus driver can hang. Recursive, so a guarded function may call another.
+void sysI2CLock();
+void sysI2CUnlock();
+struct SysI2CGuard {
+    SysI2CGuard() { sysI2CLock(); }
+    ~SysI2CGuard() { sysI2CUnlock(); }
+};
+
 /*
  * I2C leases - the single entry point every I2C user (modules, tools, scripts) should go through.
  *
