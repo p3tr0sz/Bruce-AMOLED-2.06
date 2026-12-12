@@ -908,6 +908,13 @@ int loopOptions(
                     break;
                 }
 #endif
+#if defined(HAS_WATCH_HOME)
+            } else if (menuType == MENU_TYPE_MAIN && swipe == SWIPE_DOWN) {
+                // Carousel app list (no grid columns): pull down to close it, the mirror of the
+                // swipe up that opened it from the face. Swipe up still cycles through every app.
+                watchHomeRequested = true;
+                break;
+#endif
             } else if (!touchZoneOutsideFooterEnabled) {
                 swipeMove = dir; // with the zones on, the gesture layer already sent Prev/Next
             }
