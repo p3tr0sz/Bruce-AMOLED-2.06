@@ -53,13 +53,18 @@ void pressBoot(bool down) { sim::gpioDrive(sim::kBootPin, down ? LOW : HIGH); }
 
 // ---- script ---------------------------------------------------------------
 // Commands separated by ';' or newlines:
-//   wait <ms> | tap <x> <y> [ms] | boot [ms] | pwr | pwrlong | battery <0-100>
+//   wait <ms> | tap <x> <y> [ms] | swipe <x1> <y1> <x2> <y2> [ms] | boot [ms]
+//   pwr | pwrlong | battery <0-100>
 //   charging <0|1> | corners <0|1|2> | strict <0|1> | shot <file.png> | quit
 struct Script {
     std::vector<std::vector<std::string>> cmds;
     size_t pc = 0;
     uint64_t resumeAt = 0;
     int pendingRelease = 0; // 1 = touch, 2 = boot
+    // A swipe in progress: the finger travels from (sx0, sy0) to (sx1, sy1).
+    bool swiping = false;
+    int sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0;
+    uint64_t swipeStart = 0, swipeMs = 0;
 
     void load(const std::string &text) {
         std::string cur;
@@ -77,11 +82,24 @@ struct Script {
         }
         flush();
     }
-    bool done() const { return pc >= cmds.size() && pendingRelease == 0; }
+    bool done() const { return pc >= cmds.size() && pendingRelease == 0 && !swiping; }
 
     // Returns false when the simulator should exit.
     bool step(Frame &frame) {
         uint64_t now = sim::nowMicros() / 1000;
+        if (swiping) {
+            const uint64_t t = now - swipeStart;
+            if (t >= swipeMs) {
+                sim::touchSet(true, sx1, sy1);
+                swiping = false;
+                pendingRelease = 1;
+                resumeAt = now + 30; // rest on the end point, then lift
+            } else {
+                sim::touchSet(true, sx0 + (int)((int64_t)(sx1 - sx0) * (int64_t)t / (int64_t)swipeMs),
+                              sy0 + (int)((int64_t)(sy1 - sy0) * (int64_t)t / (int64_t)swipeMs));
+            }
+            return true;
+        }
         if (now < resumeAt) return true;
         if (pendingRelease == 1) sim::touchSet(false, 0, 0);
         if (pendingRelease == 2) pressBoot(false);
@@ -99,6 +117,12 @@ struct Script {
             sim::touchSet(true, arg(1, 0), arg(2, 0));
             pendingRelease = 1;
             resumeAt = now + arg(3, 120);
+        } else if (op == "swipe") {
+            sx0 = arg(1, 0), sy0 = arg(2, 0), sx1 = arg(3, 0), sy1 = arg(4, 0);
+            swipeMs = (uint64_t)std::max(1, arg(5, 250));
+            swipeStart = now;
+            swiping = true;
+            sim::touchSet(true, sx0, sy0);
         } else if (op == "boot") {
             pressBoot(true);
             pendingRelease = 2;

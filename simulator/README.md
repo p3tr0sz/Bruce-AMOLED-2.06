@@ -18,7 +18,7 @@ PNGdec, ...) and takes a couple of minutes.
 
 | Input | Board |
 | --- | --- |
-| Mouse click | Finger on the touch panel |
+| Mouse click / drag | Finger on the touch panel: tap / swipe |
 | `Enter` / `Space` | BOOT button (select) |
 | `Esc` | PWR button (back); hold for 1 s for a long press |
 | `F1` | Corners: bezel mask / x-ray / raw panel |
@@ -80,6 +80,7 @@ simulator/build/bruce-sim --data simulator/data --headless \
 | --- | --- |
 | `wait <ms>` | Let the firmware run |
 | `tap <x> <y> [ms]` | Touch at panel coordinates |
+| `swipe <x1> <y1> <x2> <y2> [ms]` | Drag the finger between two points (default 250 ms) |
 | `boot [ms]` | Press BOOT |
 | `pwr` / `pwrlong` | Short / long press of PWR |
 | `battery <0-100>`, `charging <0\|1>` | Battery state |
