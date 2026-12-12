@@ -1190,6 +1190,11 @@ int loopOptions(
             }
             if (chosen >= options.size() || !options[chosen].enabled) continue;
             Serial.println("Selected: " + String(options[chosen].label));
+#if defined(HIDE_TOUCH_FOOTER)
+            // This menu reads raw taps, but what it starts may not: without a footer to fall back
+            // on, such a screen needs the touch zones (and swipes as Prev/Next) to be usable.
+            touchZoneOutsideFooterEnabled = true;
+#endif
             options[chosen].operation();
             break;
         }
