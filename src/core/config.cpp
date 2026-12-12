@@ -70,6 +70,7 @@ JsonDocument BruceConfig::toJson() const {
     setting["wdgwarsApiKey"] = wdgwarsApiKey;
     setting["devMode"] = devMode;
     setting["colorInverted"] = colorInverted;
+    setting["hapticMode"] = hapticMode;
     setting["mainMenuStyle"] = mainMenuStyle;
 
     setting["badUSBBLEKeyboardLayout"] = badUSBBLEKeyboardLayout;
@@ -393,8 +394,12 @@ void BruceConfig::fromFile(bool checkFS) {
         count++;
         log_e("Fail");
     }
+    if (!setting["hapticMode"].isNull()) hapticMode = constrain(setting["hapticMode"].as<int>(), 0, 2);
     if (!setting["colorInverted"].isNull()) {
         colorInverted = setting["colorInverted"].as<int>();
+#if defined(LOCK_COLOR_INVERTED)
+        colorInverted = DEFAULT_COLOR_INVERTED;
+#endif
     } else {
         count++;
         log_e("Fail");
@@ -803,6 +808,11 @@ void BruceConfig::setDevMode(int value) {
 
 void BruceConfig::validateDevModeValue() {
     if (devMode > 1) devMode = 1;
+}
+
+void BruceConfig::setHapticMode(int value) {
+    hapticMode = constrain(value, 0, 2);
+    saveFile();
 }
 
 void BruceConfig::setColorInverted(int value) {

@@ -11,4 +11,12 @@ extern volatile bool watchHomeRequested;
 // Shows the home screen. Returns when the user wants the app grid.
 void watchHome();
 
+// Power button. The board's InputHandler() calls requestPowerMenu() on a short press; the
+// menu loop and the home screen pick the request up with takePowerMenuRequest() and show
+// watchPowerMenu() (Power off / Restart / Deep sleep / Cancel). A request nobody took within
+// a moment (an app was in front) is dropped, so the menu does not pop up later out of nowhere.
+void requestPowerMenu();
+bool takePowerMenuRequest();
+void watchPowerMenu();
+
 #endif

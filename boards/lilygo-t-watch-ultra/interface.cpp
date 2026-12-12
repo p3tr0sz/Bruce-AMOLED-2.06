@@ -1,7 +1,9 @@
 #include "core/bus_HAL.h"
 #include "core/powerSave.h"
 #include "core/utils.h"
+#include "core/watch_home.h"
 #include "hal/device.h"
+#include "hal/display/canvas_flush.h"
 #include "hal/inputs/buttons.h"
 #include "hal/inputs/gesture.h"
 #include "hal/inputs/touch.h"
@@ -19,6 +21,8 @@
 XPowersAXP2101 PPM;
 IoExpanderXL9555 xio;
 HapticDriver_DRV2605 drv;
+static bool hapticReady = false;
+static bool pmuReady = false;
 
 // GPIOs (https://wiki.lilygo.cc/products/t-watch-series/t-watch-ultra/)
 #define BOOT_BTN 0
@@ -38,6 +42,22 @@ HapticDriver_DRV2605 drv;
 // AXP2101 rails (LilyGo factory assignment):
 // ALDO1 SD card / ALDO2 display / ALDO3 radio (LoRa) / ALDO4 sensor (1.8V)
 // BLDO1 GNSS / BLDO2 speaker amp / DLDO1 NFC
+
+// ---- Panel ----
+// The display is built with USE_CANVAS (see the .ini): drawing goes to a
+// framebuffer in PSRAM and the shared canvas flush task sends it to the panel
+// (hal/display/canvas_flush.h). Brightness is a CO5300 register on the same
+// bus, so it goes through that task too.
+static void applyBrightness(uint8_t value) {
+    auto *panel = static_cast<Arduino_CO5300 *>(tft.outputDriver());
+    if (panel) panel->setBrightness(value);
+}
+
+/***************************************************************************************
+** Function name: _pre_storage_gpio()
+** Description:   runs after the first TFT use: the framebuffer exists from here on
+***************************************************************************************/
+void _pre_storage_gpio() { hal_canvas_flush_start(applyBrightness); }
 
 static DeviceTouch touchCfg() {
     DeviceTouch cfg;
@@ -169,7 +189,11 @@ void _setup_gpio() {
         PPM.enableBattVoltageMeasure();
         PPM.enableSystemVoltageMeasure();
         PPM.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
+        // The power key is not a GPIO: the AXP2101 reports a short press through this flag,
+        // read in InputHandler()
+        PPM.enableIRQ(XPOWERS_AXP2101_PKEY_SHORT_IRQ);
         PPM.clearIrqStatus();
+        pmuReady = true;
     } else {
         Serial.println("AXP2101 not found");
     }
@@ -195,9 +219,11 @@ void _setup_gpio() {
     }
 
     // Haptic driver (DRV2605 at 0x5A)
-    if (!drv.begin(Wire, bruceConfigPins.sys_i2c.sda, bruceConfigPins.sys_i2c.scl)) {
+    // begin(wire, address): the pins are already set up by Wire.begin() above
+    if (!drv.begin(Wire, 0x5A)) {
         Serial.println("Failed to find DRV2605.");
     } else {
+        hapticReady = true;
         drv.selectLibrary(1);
         drv.setMode(HapticMode::INTERNAL_TRIGGER);
     }
@@ -237,8 +263,8 @@ int getBattery() {
 ** The AMOLED has no backlight rail; brightness is a CO5300 register.
 **********************************************************************/
 void _setBrightness(uint8_t brightval) {
-    auto *panel = static_cast<Arduino_CO5300 *>(tft.outputDriver());
-    if (panel) panel->setBrightness(brightval * 254 / 100);
+    const uint8_t value = brightval * 254 / 100;
+    if (!hal_canvas_flush_brightness(value)) applyBrightness(value);
 }
 
 /*********************************************************************
@@ -256,13 +282,27 @@ void InputHandler(void) {
         BruceTouchPoint t;
         const bool down = hal_touch_read(touchCfg(), t);
         if (down) contactMs = now;
-        if (hal_touch_gesture_feed(down, t)) { // a tap or a swipe went out: tick
+        // A tick for what the gesture layer sent, as far as the setting asks for one
+        const uint8_t event = hal_touch_gesture_feed(down, t);
+        const int haptic = bruceConfig.hapticMode;
+        if (event && hapticReady && (haptic == 2 || (haptic == 1 && event != GESTURE_TAP))) { // a tap or a swipe went out: tick
             drv.setWaveform(0, 75);
             drv.setWaveform(1, 0); // end waveform
             drv.run();
         }
     }
     hal_buttons_poll_1(buttonsCfg());
+
+    // Power key: a short press opens the power menu (a long one is the PMU's own power off)
+    static unsigned long pmuMs = 0;
+    if (pmuReady && now - pmuMs > 150) {
+        pmuMs = now;
+        PPM.getIrqStatus();
+        if (PPM.isPekeyShortPressIrq()) {
+            PPM.clearIrqStatus();
+            if (!wakeUpScreen()) requestPowerMenu();
+        }
+    }
 }
 
 /*********************************************************************

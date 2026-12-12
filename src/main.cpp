@@ -1,5 +1,6 @@
 #include "core/main_menu.h"
 #include "core/watch_home.h"
+#include "hal/display/canvas_flush.h"
 #include <globals.h>
 
 #include "core/bus_HAL.h"
@@ -257,7 +258,13 @@ void setup_gpio() {
  **  Config tft
  *********************************************************************/
 void begin_tft() {
+    CanvasFlushPause panelBus; // rotation and inversion are panel commands
     tft.setRotation(bruceConfigPins.rotation); // sometimes it misses the first command
+#if defined(LOCK_COLOR_INVERTED)
+    // AMOLED watches: an inverted panel is a white screen nobody can read, so
+    // the setting is not offered and a saved value is not followed.
+    bruceConfig.colorInverted = DEFAULT_COLOR_INVERTED;
+#endif
     tft.invertDisplay(bruceConfig.colorInverted);
     tft.setRotation(bruceConfigPins.rotation);
     tftWidth = tft.width();
@@ -499,7 +506,10 @@ void setup() {
     setup_gpio();
 
     tft.init();
-    tft.setRotation(bruceConfigPins.rotation);
+    {
+        CanvasFlushPause panelBus;
+        tft.setRotation(bruceConfigPins.rotation);
+    }
     tft.fillScreen(TFT_BLACK);
     // bruceConfig is not read yet.. just to show something on screen due to long boot time
     tft.setTextColor(TFT_PURPLE, TFT_BLACK);

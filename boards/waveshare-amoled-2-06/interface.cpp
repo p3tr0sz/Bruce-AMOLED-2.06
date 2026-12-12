@@ -1,7 +1,9 @@
 #include "core/bus_HAL.h"
 #include "core/powerSave.h"
 #include "core/utils.h"
+#include "core/watch_home.h"
 #include "hal/device.h"
+#include "hal/display/canvas_flush.h"
 #include "hal/inputs/buttons.h"
 #include "hal/inputs/gesture.h"
 #include "hal/inputs/touch.h"
@@ -47,62 +49,14 @@ static inline void i2cLock() {
 }
 static inline void i2cUnlock() { xSemaphoreGiveRecursive(i2cMutex); }
 
-// ---- Panel task ----
-// The display is built with USE_CANVAS (see the .ini), so drawing only changes
-// a framebuffer in PSRAM and somebody has to push it to the glass. The core
-// does that for e-paper boards only (core/epaper.h needs a dirty flag the
-// Arduino_GFX backend does not have), so this task does it here: it hashes the
-// framebuffer and flushes when the hash moved.
-//
-// Brightness goes through the same task. It is a CO5300 register write on the
-// QSPI bus, and the display library's lock is private to it, so writing it
-// from the caller's task could land in the middle of a frame.
-#define PANEL_POLL_ACTIVE_MS 25 // while the screen is changing or being used
-#define PANEL_POLL_IDLE_MS 100  // after PANEL_IDLE_AFTER_MS without a change
-#define PANEL_IDLE_AFTER_MS 2000
-
-static TaskHandle_t panelTaskHandle = nullptr;
-static std::atomic<int16_t> pendingBrightness{-1};
-static std::atomic<bool> panelWake{false};
-
+// ---- Panel ----
+// The display is built with USE_CANVAS (see the .ini): drawing goes to a
+// framebuffer in PSRAM and the shared canvas flush task sends it to the panel
+// (hal/display/canvas_flush.h). Brightness is a CO5300 register on the same
+// bus, so it goes through that task too.
 static void applyBrightness(uint8_t value) {
     auto *panel = static_cast<Arduino_CO5300 *>(tft.outputDriver());
     if (panel) panel->setBrightness(value);
-}
-
-static uint32_t framebufferHash() {
-    auto *canvas = static_cast<Arduino_Canvas *>(tft.native());
-    if (!canvas) return 0;
-    const uint32_t *p = reinterpret_cast<const uint32_t *>(canvas->getFramebuffer());
-    if (!p) return 0;
-    // The framebuffer is always panel-native, whatever the canvas rotation.
-    size_t words = ((size_t)TFT_WIDTH * TFT_HEIGHT) / 2;
-    uint32_t h = 0x811C9DC5;
-    while (words--) h = (h ^ *p++) * 0x9E3779B1;
-    return h;
-}
-
-static void panelTask(void *) {
-    uint32_t shown = 0;
-    bool first = true;
-    unsigned long lastChange = millis();
-    for (;;) {
-        const bool idle = millis() - lastChange > PANEL_IDLE_AFTER_MS;
-        vTaskDelay(pdMS_TO_TICKS(idle ? PANEL_POLL_IDLE_MS : PANEL_POLL_ACTIVE_MS));
-        if (panelWake.exchange(false)) lastChange = millis();
-
-        const int16_t bright = pendingBrightness.exchange(-1);
-        if (bright >= 0) applyBrightness((uint8_t)bright);
-
-        // Hashed before the flush: anything drawn in between makes the next
-        // pass differ and flush again, so a frame is never left behind.
-        const uint32_t h = framebufferHash();
-        if (!first && h == shown) continue;
-        tft.display();
-        shown = h;
-        first = false;
-        lastChange = millis();
-    }
 }
 
 // ---- Touch (FT3168) ----
@@ -224,12 +178,7 @@ void _setup_gpio() {
 ** Function name: _pre_storage_gpio()
 ** Description:   runs after the first TFT use: the framebuffer exists from here on
 ***************************************************************************************/
-void _pre_storage_gpio() {
-    if (panelTaskHandle) return;
-    // Same priority as the loop task; a flush is ~412 kB over QSPI and must not
-    // starve the InputHandler task (2).
-    xTaskCreate(panelTask, "panel", 4096, nullptr, 1, &panelTaskHandle);
-}
+void _pre_storage_gpio() { hal_canvas_flush_start(applyBrightness); }
 
 /***************************************************************************************
 ** Function name: getBattery()
@@ -276,12 +225,7 @@ bool isCharging() {
 **********************************************************************/
 void _setBrightness(uint8_t brightval) {
     const uint8_t value = brightval * 255 / 100;
-    if (panelTaskHandle) {
-        pendingBrightness.store(value);
-        panelWake.store(true);
-    } else {
-        applyBrightness(value);
-    }
+    if (!hal_canvas_flush_brightness(value)) applyBrightness(value);
 }
 
 /*********************************************************************
@@ -293,10 +237,10 @@ void InputHandler(void) {
     // and lift, not one point per press.
     BruceTouchPoint t;
     const bool down = ft3168_read(t);
-    if (down) panelWake.store(true);
+    if (down) hal_canvas_flush_wake();
     hal_touch_gesture_feed(down, t);
 
-    // PWR key: a short press is Esc
+    // PWR key: a short press opens the power menu (back is a swipe to the right)
     static unsigned long pmuTm = 0;
     if (pmuReady && millis() - pmuTm > 150) {
         pmuTm = millis();
@@ -306,15 +250,12 @@ void InputHandler(void) {
         if (shortPress) PMU.clearIrqStatus();
         i2cUnlock();
         if (shortPress) {
-            panelWake.store(true);
-            if (!wakeUpScreen()) {
-                AnyKeyPress = true;
-                EscPress = true;
-            }
+            hal_canvas_flush_wake();
+            if (!wakeUpScreen()) requestPowerMenu();
         }
     }
 
-    if (digitalRead(BOOT_BTN) == LOW) panelWake.store(true);
+    if (digitalRead(BOOT_BTN) == LOW) hal_canvas_flush_wake();
     hal_buttons_poll_1(buttonsCfg());
 }
 

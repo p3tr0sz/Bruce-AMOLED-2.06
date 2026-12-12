@@ -3,6 +3,7 @@
 #include "core/wifi/wifi_common.h"
 #include "current_year.h"
 #include "display.h"
+#include "hal/display/canvas_flush.h"
 #include "hal/inputs/gesture.h"
 #if !defined(LITE_VERSION) && !defined(DISABLE_INTERPRETER)
 #include "modules/bjs_interpreter/interpreter.h"
@@ -86,6 +87,7 @@ int gsetRotation(bool set) {
     }
     if (set) {
         bruceConfigPins.setRotation(result);
+        CanvasFlushPause panelBus;
         tft.setRotation(result);
         tft.setRotation(result); // must repeat, sometimes ESP32S3 miss one SPI command and it just
                                  // jumps this step and don't rotate
@@ -345,14 +347,17 @@ void setUIColor() {
              idx == UI_COLOR_COUNT}
         );
 
+#if !defined(LOCK_COLOR_INVERTED)
         options.push_back(
             {"Invert Color",
              [=]() {
                  bruceConfig.setColorInverted(!bruceConfig.colorInverted);
+                 CanvasFlushPause panelBus;
                  tft.invertDisplay(bruceConfig.colorInverted);
              },
              bruceConfig.colorInverted > 0}
         );
+#endif
 
         addOptionToMainMenu();
 
@@ -2096,7 +2101,10 @@ bool saveTouchCalibration(uint16_t x0, uint16_t x1, uint16_t y0, uint16_t y1, ui
 void calibrateTouch() {
     // The input task reads the same touch driver: keep it out while the raw readings are taken.
     inputLock();
-    tft.setRotation(0);
+    {
+        CanvasFlushPause panelBus;
+        tft.setRotation(0);
+    }
     tft.fillScreen(bruceConfig.bgColor);
     wakeUpScreen();
     const uint16_t _w = tft.width();
@@ -2222,7 +2230,10 @@ void calibrateTouch() {
         invertX,
         invertY
     );
-    tft.setRotation(bruceConfigPins.rotation);
+    {
+        CanvasFlushPause panelBus;
+        tft.setRotation(bruceConfigPins.rotation);
+    }
     tft.fillScreen(bruceConfig.bgColor);
     wakeUpScreen();
     inputUnlock();

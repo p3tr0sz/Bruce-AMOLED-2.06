@@ -170,7 +170,20 @@ static inline bool inRect(int px, int py, int x, int y, int w, int h) {
 ** Description:   Close button in the top-right corner (a drawn X, not text). It fills the same rectangle
 **                that loopOptions() hit-tests as the close tap zone (CLOSE_BTN_* macros).
 ***************************************************************************************/
+// With -DSWIPE_RIGHT_IS_BACK a swipe to the right leaves any menu, so the button is not
+// drawn and its corner of the screen is not a tap target.
+#if defined(SWIPE_RIGHT_IS_BACK)
+#define CLOSE_BTN_SHOWN false
+#else
+#define CLOSE_BTN_SHOWN true
+#endif
+// Corner radius of the submenu rows; -DMENU_ROW_RADIUS=n for rounder ones
+#ifndef MENU_ROW_RADIUS
+#define MENU_ROW_RADIUS 5
+#endif
+
 static void drawCloseButton() {
+    if (!CLOSE_BTN_SHOWN) return;
     const int w = CLOSE_BTN_W;
     const int h = CLOSE_BTN_H;
     // Flush with the main border
@@ -721,6 +734,9 @@ int loopOptions(
     if (menuType == MENU_TYPE_MAIN || menuType == MENU_TYPE_SUBMENU) epaperRequestFullRefresh();
 
     bool prevTouchZoneOutsideFooterEnabled = touchZoneOutsideFooterEnabled;
+    // The main menu pages sideways, so there a swipe to the right is not "back"
+    const bool prevSwipeRightIsBack = touchSwipeRightIsBack;
+    touchSwipeRightIsBack = SWIPE_RIGHT_IS_BACK_DEFAULT && menuType != MENU_TYPE_MAIN;
     if (useTapToSelect) touchZoneOutsideFooterEnabled = false;
 
     auto findFirstEnabled = [&]() -> int {
@@ -778,6 +794,7 @@ int loopOptions(
     if (index >= options.size()) index = 0;
     bool firstRender = true;
     bool tapActivate = false; // A touch tap on an item, activate it like pressing Enter/SEL
+    bool tapShown = false;    // the tapped item has been drawn pressed
     unsigned long menuOpenTs =
         0; // timestamp when this menu was first rendered (per-invocation, not shared across nested menus)
 #if defined(HAS_TOUCH)
@@ -903,7 +920,7 @@ int loopOptions(
                 touchPoint.pressed = false; // consumed here, skip the generic handlers below
 
                 if (fresh) {
-                    if (inRect(tx, ty, CLOSE_BTN_X, CLOSE_BTN_Y, CLOSE_BTN_W, CLOSE_BTN_H)) {
+                    if (CLOSE_BTN_SHOWN && inRect(tx, ty, CLOSE_BTN_X, CLOSE_BTN_Y, CLOSE_BTN_W, CLOSE_BTN_H)) {
                         EscPress = true;
                     } else if (
                         s_pageUpVisible && inRect(tx, ty, s_pageUpX, s_pageUpY, s_pageUpW, s_pageUpH)
@@ -937,7 +954,7 @@ int loopOptions(
             }
         }
         // Tap the "[ x ]" close button to fire EscPress, same as the top-left zone used to.
-        if (showEscButton && touchPoint.pressed &&
+        if (CLOSE_BTN_SHOWN && showEscButton && touchPoint.pressed &&
             inRect(touchPoint.x, touchPoint.y, CLOSE_BTN_X, CLOSE_BTN_Y, CLOSE_BTN_W, CLOSE_BTN_H)) {
             EscPress = true;
             touchPoint.pressed = false;
@@ -1044,6 +1061,11 @@ int loopOptions(
             break;
         }
 #if defined(HAS_WATCH_HOME)
+        if (takePowerMenuRequest()) { // power button: its menu, then this one is left like with Esc
+            watchPowerMenu();
+            if (menuType != MENU_TYPE_MAIN) index = -1;
+            break;
+        }
         if (menuType == MENU_TYPE_MAIN && check(EscPress)) { // Esc on the app list: the watch face
             watchHomeRequested = true;
             break;
@@ -1181,6 +1203,18 @@ int loopOptions(
 
         if (forceMenuOption >= 0 || tapActivate ||
             (millis() - menuOpenTs > MENU_SELECT_IGNORE_MS && check(SelPress))) {
+#if defined(HAS_TOUCH_GESTURES)
+            // Show the tapped item pressed before running it: what it starts may take a moment
+            // to draw anything, and without this a slow start looks like a missed tap.
+            if (tapActivate && !tapShown && forceMenuOption < 0) {
+                tapShown = true;
+                s_subHideSelection = false;
+                redraw = true;
+                continue;
+            }
+            if (tapShown) delay(90); // long enough to be seen
+            tapShown = false;
+#endif
             tapActivate = false;
             uint16_t chosen = index;
             if (forceMenuOption >= 0) {
@@ -1195,6 +1229,7 @@ int loopOptions(
             // on, such a screen needs the touch zones (and swipes as Prev/Next) to be usable.
             touchZoneOutsideFooterEnabled = true;
 #endif
+            touchSwipeRightIsBack = SWIPE_RIGHT_IS_BACK_DEFAULT; // what this starts is not the main menu
             options[chosen].operation();
             break;
         }
@@ -1211,6 +1246,7 @@ int loopOptions(
     s_subHideSelection = false;
 #endif
     touchZoneOutsideFooterEnabled = prevTouchZoneOutsideFooterEnabled;
+    touchSwipeRightIsBack = prevSwipeRightIsBack;
     return index;
 }
 
@@ -1609,7 +1645,13 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title, boo
         tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
         tft.setTextSize(FP);
         tft.setTextDatum(TL_DATUM);
+#if defined(HAS_WATCH_HOME)
+        // Centred: the start of a left-aligned title is behind the rounded corner
+        tft.fillRect(outerX, titleY, outerW, LH * FP, bruceConfig.bgColor);
+        if (hasTitle) tft.drawCentreString(title, tftWidth / 2, titleY, 1);
+#else
         tft.drawString(title, BORDER_PAD_X, titleY);
+#endif
     }
 
     const uint16_t primary = bruceConfig.priColor;
@@ -1652,7 +1694,7 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title, boo
         else if (selected) borderColor = secondary;
         else borderColor = accent;
 
-        drawGradientButton(x, y, w, h, gradientStart, gradientEnd, borderColor, 5);
+        drawGradientButton(x, y, w, h, gradientStart, gradientEnd, borderColor, MENU_ROW_RADIUS);
 #if defined(E_PAPER_DISPLAY)
         // No filled highlight there: the selection is shown by a thicker border (pri/sec are usually
         // the same colour).
@@ -1681,6 +1723,27 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title, boo
         const bool marquee = false; // every step would cost a panel refresh
 #else
         const bool marquee = selected;
+#endif
+#if defined(HAS_TOUCH_GESTURES)
+        // A label too long for the row goes on two lines of the small font instead of being cut
+        // short: with touch nothing is selected, so the marquee below would never show the rest.
+        const int smallChars = max(1, (w - (textX - x) - textPadRight) / (6 * FP));
+        if (textLen > maxChars && !marquee && itemTextSize > FP && h >= 2 * LH * FP + 10) {
+            String line1 = text.substring(0, smallChars);
+            String line2 = text.substring(smallChars);
+            if (static_cast<int>(line2.length()) > smallChars)
+                line2 = line2.substring(0, max(1, smallChars - 2)) + "..";
+            const uint16_t color = !enabled ? TFT_DARKGREY : (marked ? secondary : accent);
+            tft.setTextColor(color);
+            tft.setTextSize(FP);
+            tft.setTextDatum(TL_DATUM);
+            const int lineH = LH * FP + 4;
+            const int top = y + (h - (line2.length() ? 2 * lineH - 4 : LH * FP)) / 2;
+            tft.drawString(line1, textX, top, SMOOTH_FONT);
+            if (line2.length()) tft.drawString(line2, textX, top + lineH, SMOOTH_FONT);
+            tft.setTextSize(itemTextSize);
+            text = ""; // drawn; the tick below still applies
+        } else
 #endif
         if (textLen > maxChars) {
             if (marquee) {
@@ -1797,6 +1860,30 @@ void drawStatusBar(bool showBattery) {
             5,
             bruceConfig.priColor
         );
+    }
+    return;
+#endif
+#if defined(HAS_WATCH_HOME)
+    // Watch glass: the corners of the top row are behind the bezel, so the bar is only the time,
+    // in the middle. Battery, SD card and radios are on the panel pulled down from the home screen.
+    (void)showBattery;
+    {
+        char hhmm[6] = "--:--";
+        if (clock_set) {
+#if defined(HAS_RTC)
+            const struct tm t = _rtc.getTimeStruct();
+#else
+            const struct tm t = rtc.getTimeStruct();
+#endif
+            int hour = t.tm_hour;
+            if (!bruceConfig.clock24hr) hour = hour % 12 == 0 ? 12 : hour % 12;
+            snprintf(hhmm, sizeof(hhmm), "%02d:%02d", hour, t.tm_min);
+        }
+        const int w = 5 * LW * FP;
+        tft.fillRect((tftWidth - w) / 2, STATUS_TEXT_Y, w, LH * FP, bruceConfig.bgColor);
+        tft.setTextSize(FP);
+        tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
+        tft.drawCentreString(hhmm, tftWidth / 2, STATUS_TEXT_Y, 1);
     }
     return;
 #endif

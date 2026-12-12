@@ -106,6 +106,7 @@ public:
     int devMode = 0;
 
     int colorInverted = DEFAULT_COLOR_INVERTED;
+    int hapticMode = 1; // touch feedback on boards with a haptic motor: 0 off, 1 swipes only, 2 taps too
 #if defined(DEFAULT_MAIN_MENU_STYLE) // boards where the grid is the better fit can start with it
     int mainMenuStyle = DEFAULT_MAIN_MENU_STYLE;
 #else
@@ -218,6 +219,7 @@ public:
     void setDevMode(int value);
     void validateDevModeValue();
     void setColorInverted(int value);
+    void setHapticMode(int value);
     void validateColorInverted();
     void setMainMenuStyle(int value);
     void validateMainMenuStyle();

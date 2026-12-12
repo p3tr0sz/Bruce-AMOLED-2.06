@@ -18,9 +18,9 @@ PNGdec, ...) and takes a couple of minutes.
 
 | Input | Board |
 | --- | --- |
-| Mouse click / drag | Finger on the touch panel: tap / swipe |
+| Mouse click / drag | Finger on the touch panel: tap / swipe (a swipe to the right goes back) |
 | `Enter` / `Space` | BOOT button (select) |
-| `Esc` | PWR button (back); hold for 1 s for a long press |
+| `Esc` | PWR button (power menu); hold for 1 s for a long press |
 | `F1` | Corners: bezel mask / x-ray / raw panel |
 | `F2` | Save `screenshot-N.png` |
 | `F3` | Toggle the strict CO5300 model |

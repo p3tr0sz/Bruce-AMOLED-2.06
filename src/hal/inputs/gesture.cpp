@@ -5,6 +5,8 @@
 #include "core/display.h" // wakeUpScreen()
 #include "core/utils.h"   // touchHeatMap()
 
+volatile bool touchSwipeRightIsBack = SWIPE_RIGHT_IS_BACK_DEFAULT;
+
 #if defined(HAS_TOUCH)
 
 namespace {
@@ -34,10 +36,10 @@ bool horizontalFired;    // one horizontal swipe per touch
 uint32_t downMs, contactMs, holdMs;
 volatile bool cancelRequested = false; // set from other tasks, taken by the input task
 volatile bool rawMode = false;
-bool sent; // a tap or swipe went out during this feed
+uint8_t sent; // TouchGestureEvent: what went out during this feed
 
 void sendTap(int16_t x, int16_t y) {
-    sent = true;
+    sent = GESTURE_TAP;
     touchPoint.x = x;
     touchPoint.y = y;
     touchPoint.pressed = true;
@@ -46,12 +48,16 @@ void sendTap(int16_t x, int16_t y) {
 }
 
 void sendSwipe(TouchSwipe dir) {
-    sent = true;
+    if (dir == SWIPE_RIGHT && touchSwipeRightIsBack) dir = SWIPE_BACK;
+    sent = dir == SWIPE_BACK ? GESTURE_BACK : GESTURE_SWIPE;
     previousMillis = millis(); // counts as activity for the screen timeout
     touchSwipe = dir;
     AnyKeyPress = true;
     // Back works everywhere, like the Esc key.
-    if (dir == SWIPE_BACK) EscPress = true;
+    if (dir == SWIPE_BACK) {
+        EscPress = true;
+        return;
+    }
     // Screens that read raw taps (touchZoneOutsideFooterEnabled off) read raw
     // swipes too. Everything else gets the swipe as the navigation keys it
     // already understands.
@@ -136,8 +142,8 @@ static void feed(bool down, const BruceTouchPoint &t) {
     }
 }
 
-bool hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
-    sent = false;
+uint8_t hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
+    sent = GESTURE_NONE;
     feed(down, t);
     return sent;
 }
@@ -151,7 +157,7 @@ void hal_touch_gesture_cancel() {
 void hal_touch_gesture_raw(bool on) { rawMode = on; }
 
 #else
-bool hal_touch_gesture_feed(bool, const BruceTouchPoint &) { return false; }
+uint8_t hal_touch_gesture_feed(bool, const BruceTouchPoint &) { return GESTURE_NONE; }
 void hal_touch_gesture_raw(bool) {}
 void hal_touch_gesture_cancel() {}
 #endif
