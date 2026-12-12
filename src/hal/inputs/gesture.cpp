@@ -34,8 +34,10 @@ bool horizontalFired;    // one horizontal swipe per touch
 uint32_t downMs, contactMs, holdMs;
 volatile bool cancelRequested = false; // set from other tasks, taken by the input task
 volatile bool rawMode = false;
+bool sent; // a tap or swipe went out during this feed
 
 void sendTap(int16_t x, int16_t y) {
+    sent = true;
     touchPoint.x = x;
     touchPoint.y = y;
     touchPoint.pressed = true;
@@ -44,6 +46,7 @@ void sendTap(int16_t x, int16_t y) {
 }
 
 void sendSwipe(TouchSwipe dir) {
+    sent = true;
     previousMillis = millis(); // counts as activity for the screen timeout
     touchSwipe = dir;
     AnyKeyPress = true;
@@ -59,7 +62,7 @@ void sendSwipe(TouchSwipe dir) {
 
 } // namespace
 
-void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
+static void feed(bool down, const BruceTouchPoint &t) {
     const uint32_t now = millis();
 
     if (cancelRequested) {
@@ -133,6 +136,12 @@ void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
     }
 }
 
+bool hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
+    sent = false;
+    feed(down, t);
+    return sent;
+}
+
 void hal_touch_gesture_cancel() {
     cancelRequested = true;
     touchPoint.pressed = false;
@@ -142,7 +151,7 @@ void hal_touch_gesture_cancel() {
 void hal_touch_gesture_raw(bool on) { rawMode = on; }
 
 #else
-void hal_touch_gesture_feed(bool, const BruceTouchPoint &) {}
+bool hal_touch_gesture_feed(bool, const BruceTouchPoint &) { return false; }
 void hal_touch_gesture_raw(bool) {}
 void hal_touch_gesture_cancel() {}
 #endif

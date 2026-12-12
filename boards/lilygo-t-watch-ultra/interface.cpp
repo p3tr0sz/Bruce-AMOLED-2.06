@@ -3,6 +3,7 @@
 #include "core/utils.h"
 #include "hal/device.h"
 #include "hal/inputs/buttons.h"
+#include "hal/inputs/gesture.h"
 #include "hal/inputs/touch.h"
 #include <Wire.h>
 #include <XPowersLib.h>
@@ -245,12 +246,17 @@ void _setBrightness(uint8_t brightval) {
 ** Handles the variables PrevPress, NextPress, SelPress, AnyKeyPress and EscPress
 **********************************************************************/
 void InputHandler(void) {
-    static unsigned long tm = 0;
-    if (millis() - tm > 200 || LongPress) {
+    // The gesture layer wants to see the finger travel and lift, so the panel
+    // is read often: every 15 ms around a touch, every 40 ms while idle. Each
+    // read is an I2C transfer on the bus shared with the PMU and the sensors.
+    static unsigned long readMs = 0, contactMs = 0;
+    const unsigned long now = millis();
+    if (now - readMs >= (now - contactMs < 500 ? 15UL : 40UL)) {
+        readMs = now;
         BruceTouchPoint t;
-        if (hal_touch_read(touchCfg(), t)) {
-            tm = millis();
-            if (!hal_touch_apply(t)) return;
+        const bool down = hal_touch_read(touchCfg(), t);
+        if (down) contactMs = now;
+        if (hal_touch_gesture_feed(down, t)) { // a tap or a swipe went out: tick
             drv.setWaveform(0, 75);
             drv.setWaveform(1, 0); // end waveform
             drv.run();

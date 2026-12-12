@@ -28,7 +28,9 @@ enum TouchSwipe : uint8_t {
 
 // Call on every pass of InputHandler(): `down` says whether a finger is on the
 // panel, `t` is where (rotated to screen coordinates; ignored when !down).
-void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t);
+// Returns true when this call sent a tap or a swipe (the moment for haptic
+// feedback).
+bool hal_touch_gesture_feed(bool down, const BruceTouchPoint &t);
 
 // Raw mode, for a screen with something to drag (a slider): no swipes and no waiting for the
 // lift, the finger position is sent as taps from the moment it lands, as fast as they are read.
