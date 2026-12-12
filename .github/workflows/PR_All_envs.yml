@@ -69,6 +69,7 @@ jobs:
           - { env: "lilygo-t-lora-pager",             family: "ESP32-S3",}
           - { env: "lilygo-t5-epaper-s3-pro",         family: "ESP32-S3",}
           - { env: "smoochiee-board",                 family: "ESP32-S3",}
+          - { env: "waveshare-amoled-2-06",           family: "ESP32-S3",}
           - { env: "S3_supermini_madara",             family: "ESP32-S3",}
           - { env: "seeedstudio-meshpager-x2",        family: "ESP32-S3",}
           - { env: "seeedstudio-reterminal-sticky",   family: "ESP32-S3",}

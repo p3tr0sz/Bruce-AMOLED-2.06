@@ -109,6 +109,7 @@ on:
           - "seeedstudio-xiao-esp32s3"
           - "smoochiee-board"
           - "WaveSentry-R1"
+          - "waveshare-amoled-2-06"
           - "waveshare-c5-tft"
           - "waveshare-c5-35"
           - "xk404"
