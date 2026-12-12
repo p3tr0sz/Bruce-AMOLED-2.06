@@ -30,6 +30,11 @@ enum TouchSwipe : uint8_t {
 // panel, `t` is where (rotated to screen coordinates; ignored when !down).
 void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t);
 
+// Raw mode, for a screen with something to drag (a slider): no swipes and no waiting for the
+// lift, the finger position is sent as taps from the moment it lands, as fast as they are read.
+// Turn it off again when leaving the screen.
+void hal_touch_gesture_raw(bool on);
+
 // Ignore the rest of the touch in progress, until the finger lifts. For a screen that just
 // changed under the finger: what follows was meant for the screen that is gone. Safe to call
 // from any task, and when nothing is touching.

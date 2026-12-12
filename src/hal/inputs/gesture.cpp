@@ -20,6 +20,7 @@ inline int backEdge() { return max(16, shortSide() / 8); }    // 51 px: left edg
 const uint32_t HOLD_MS = 450;        // resting this long is press & hold
 const uint32_t HOLD_REPEAT_MS = 180; // repeat rate while held
 const uint32_t RELEASE_MS = 40;      // no contact for this long is a lift
+const uint32_t RAW_REPEAT_MS = 50;   // raw mode: rate of the position updates
 
 enum Phase : uint8_t { IDLE, PENDING, HOLDING, DRAG_V, DRAG_H, SWALLOWED };
 
@@ -31,6 +32,7 @@ int16_t nextStep;        // travel that fires the next vertical step
 bool horizontalFired;    // one horizontal swipe per touch
 uint32_t downMs, contactMs, holdMs;
 volatile bool cancelRequested = false; // set from other tasks, taken by the input task
+volatile bool rawMode = false;
 
 void sendTap(int16_t x, int16_t y) {
     touchPoint.x = x;
@@ -89,6 +91,12 @@ void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
     const int dx = lastX - startX;
     const int dy = lastY - startY;
 
+    if (phase == PENDING && rawMode) {
+        phase = HOLDING;
+        holdMs = now;
+        sendTap(lastX, lastY);
+        return;
+    }
     if (phase == PENDING) {
         if (abs(dx) > tapSlop() || abs(dy) > tapSlop()) {
             phase = abs(dx) > abs(dy) ? DRAG_H : DRAG_V;
@@ -104,7 +112,7 @@ void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
     }
 
     if (phase == HOLDING) {
-        if (now - holdMs >= HOLD_REPEAT_MS) {
+        if (now - holdMs >= (rawMode ? RAW_REPEAT_MS : HOLD_REPEAT_MS)) {
             holdMs = now;
             sendTap(lastX, lastY);
         }
@@ -130,7 +138,10 @@ void hal_touch_gesture_cancel() {
     touchSwipe = 0;
 }
 
+void hal_touch_gesture_raw(bool on) { rawMode = on; }
+
 #else
 void hal_touch_gesture_feed(bool, const BruceTouchPoint &) {}
+void hal_touch_gesture_raw(bool) {}
 void hal_touch_gesture_cancel() {}
 #endif

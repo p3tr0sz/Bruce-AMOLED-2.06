@@ -3,6 +3,7 @@
 #include "core/wifi/wifi_common.h"
 #include "current_year.h"
 #include "display.h"
+#include "hal/inputs/gesture.h"
 #if !defined(LITE_VERSION) && !defined(DISABLE_INTERPRETER)
 #include "modules/bjs_interpreter/interpreter.h"
 #endif
@@ -124,6 +125,7 @@ void setBrightnessMenu() {
     // as loopOptions() does for tap-to-select menus.
     bool prevTouchZoneOutsideFooterEnabled = touchZoneOutsideFooterEnabled;
     touchZoneOutsideFooterEnabled = false;
+    hal_touch_gesture_raw(true); // the knob follows the finger; a drag here is not a swipe
 
     int original = bruceConfig.bright;
     int val = (bruceConfig.bright / 5) * 5;
@@ -135,12 +137,19 @@ void setBrightnessMenu() {
 
     const int lineHeight = FM * LH;
     const int hintHeight = FP * LH;
-    const int sliderH = 12;
+    // Sizes follow the small font scale, so the slider keeps its proportions on dense panels.
+    const int sliderH = 12 * FP;
     const int radius = sliderH / 2;
-    const int spacing = 8;
-    const int paddingTop = 8;
-    const int paddingBottom = 8;
-    const int paddingSide = 12;
+    const int spacing = 8 * FP;
+    const int paddingTop = 8 * FP;
+    const int paddingBottom = 8 * FP;
+    const int paddingSide = 12 * FP;
+#if defined(HAS_TOUCH_GESTURES)
+    const char *applyHint = "Tap here to apply";
+    unsigned long lastTrackTouch = 0; // a finger sliding off the track must not apply
+#else
+    const char *applyHint = "Sel to apply";
+#endif
 
     int contentWidth = static_cast<int>(tftWidth * 0.8f);
     int contentHeight = paddingTop + lineHeight + spacing + sliderH + spacing + hintHeight + paddingBottom;
@@ -185,7 +194,7 @@ void setBrightnessMenu() {
 
             tft.setTextSize(FP);
             tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
-            tft.drawCentreString("Sel to apply", boxX + contentWidth / 2, trackY + sliderH + spacing, 1);
+            tft.drawCentreString(applyHint, boxX + contentWidth / 2, trackY + sliderH + spacing, 1);
 
             setBrightness(val, false);
             redraw = false;
@@ -197,7 +206,17 @@ void setBrightnessMenu() {
             const int touchY = touchPoint.y;
             touchPoint.Clear();
 
-            const int touchPadding = 10;
+            const int touchPadding = 10 * FP;
+#if defined(HAS_TOUCH_GESTURES)
+            const bool onTrack = touchX >= boxX && touchX <= boxX + contentWidth &&
+                                 touchY >= trackY - touchPadding && touchY <= trackY + sliderH + touchPadding;
+            if (onTrack) lastTrackTouch = millis();
+            else if (touchX >= boxX && touchX <= boxX + contentWidth && touchY > trackY + sliderH + touchPadding &&
+                     touchY <= boxY + contentHeight + touchPadding && millis() - lastTrackTouch > 400) {
+                setBrightness(val);
+                break;
+            }
+#endif
             if (touchX >= boxX && touchX <= boxX + contentWidth && touchY >= trackY - touchPadding &&
                 touchY <= trackY + sliderH + touchPadding) {
                 int clampedX = touchX;
@@ -236,6 +255,7 @@ void setBrightnessMenu() {
         vTaskDelay(pdMS_TO_TICKS(1));
     }
     touchZoneOutsideFooterEnabled = prevTouchZoneOutsideFooterEnabled;
+    hal_touch_gesture_raw(false);
     tft.fillScreen(bruceConfig.bgColor);
 }
 
