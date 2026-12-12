@@ -1,0 +1,6 @@
+# Swipe down on the home face for the status panel.
+# ignore_top 60
+wait 9000
+swipe 205 60 205 440 300
+wait 800
+shot status_panel.png

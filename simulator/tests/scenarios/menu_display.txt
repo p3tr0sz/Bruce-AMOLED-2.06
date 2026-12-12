@@ -1,0 +1,8 @@
+# Config -> Display & UI (row 0 of the Config submenu).
+# ignore_top 60
+wait 9000
+tap 293 398
+wait 800
+tap 205 110
+wait 800
+shot menu_display.png

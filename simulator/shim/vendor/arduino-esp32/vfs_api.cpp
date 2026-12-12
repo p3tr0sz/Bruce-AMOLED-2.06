@@ -447,8 +447,9 @@ FileImplPtr VFSFileImpl::openNextFile(const char *mode) {
   if (file == NULL) {
     return FileImplPtr();
   }
-  if (file->d_type != DT_REG && file->d_type != DT_DIR) {
-    return openNextFile(mode);
+  if ((file->d_type != DT_REG && file->d_type != DT_DIR) ||
+      !strcmp(file->d_name, ".") || !strcmp(file->d_name, "..")) {
+    return openNextFile(mode); // "." and ".." are not returned on-device; skip them
   }
 
   size_t pathLen = strlen(_path);
@@ -485,6 +486,9 @@ String VFSFileImpl::getNextFileName() {
     return "";
   }
   struct dirent *file = readdir(_d);
+  while (file != NULL && (!strcmp(file->d_name, ".") || !strcmp(file->d_name, ".."))) {
+    file = readdir(_d); // "." and ".." are not returned on-device; skip them
+  }
   if (file == NULL) {
     return "";
   }
@@ -505,6 +509,9 @@ String VFSFileImpl::getNextFileName(bool *isDir) {
     return "";
   }
   struct dirent *file = readdir(_d);
+  while (file != NULL && (!strcmp(file->d_name, ".") || !strcmp(file->d_name, ".."))) {
+    file = readdir(_d); // "." and ".." are not returned on-device; skip them
+  }
   if (file == NULL) {
     return "";
   }

@@ -1,0 +1,11 @@
+# WiFi -> Connect to Wifi (row 0) -> scan finds nothing -> Hidden SSID (row 0)
+# opens the on-screen keyboard.
+# ignore_top 60
+wait 9000
+tap 116 298
+wait 800
+tap 205 110
+wait 1800
+tap 205 110
+wait 900
+shot keyboard.png

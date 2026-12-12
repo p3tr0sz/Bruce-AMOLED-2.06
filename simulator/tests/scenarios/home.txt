@@ -1,0 +1,4 @@
+# The watch face. The big clock and date fill the top, so ignore it.
+# ignore_top 230
+wait 9000
+shot home.png

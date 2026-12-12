@@ -1,0 +1,10 @@
+# Config -> Display & UI (row 0) -> Screen Off (row 1), the dimmer-time choices.
+# ignore_top 60
+wait 9000
+tap 293 398
+wait 800
+tap 205 110
+wait 800
+tap 205 210
+wait 800
+shot menu_screenoff.png

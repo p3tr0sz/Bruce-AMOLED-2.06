@@ -1,0 +1,6 @@
+# Hold the power key (3 s) to open the power menu.
+# ignore_top 60
+wait 9000
+pwrlong
+wait 1200
+shot power_menu.png

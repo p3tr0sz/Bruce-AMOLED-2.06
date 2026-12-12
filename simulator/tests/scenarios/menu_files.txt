@@ -1,0 +1,6 @@
+# Files tile (bottom-left) opens the SD browser.
+# ignore_top 60
+wait 9000
+tap 116 398
+wait 1000
+shot menu_files.png

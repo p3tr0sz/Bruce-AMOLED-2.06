@@ -1,0 +1,6 @@
+# WiFi shortcut tile (top-left) on the home face.
+# ignore_top 60
+wait 9000
+tap 116 298
+wait 800
+shot menu_wifi.png
