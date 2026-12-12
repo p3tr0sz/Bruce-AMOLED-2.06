@@ -22,9 +22,10 @@ const uint32_t HOLD_REPEAT_MS = 180; // repeat rate while held
 const uint32_t RELEASE_MS = 40;      // no contact for this long is a lift
 const uint32_t RAW_REPEAT_MS = 50;   // raw mode: rate of the position updates
 
-enum Phase : uint8_t { IDLE, PENDING, HOLDING, DRAG_V, DRAG_H, SWALLOWED };
+// (PascalCase: the ESP-IDF headers already use some of these words in capitals)
+enum class Phase : uint8_t { Idle, Pending, Holding, DragV, DragH, Swallowed };
 
-Phase phase = IDLE;
+Phase phase = Phase::Idle;
 int16_t startX, startY;  // where the finger landed
 int16_t lastX, lastY;    // where it is now
 int16_t anchorY;         // vertical travel is measured from here
@@ -63,14 +64,14 @@ void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
 
     if (cancelRequested) {
         cancelRequested = false;
-        if (phase != IDLE) phase = SWALLOWED;
+        if (phase != Phase::Idle) phase = Phase::Swallowed;
     }
 
     if (!down) {
-        if (phase == IDLE || now - contactMs < RELEASE_MS) return;
+        if (phase == Phase::Idle || now - contactMs < RELEASE_MS) return;
         // Lifted. A finger that neither travelled nor rested was a tap.
-        if (phase == PENDING) sendTap(startX, startY);
-        phase = IDLE;
+        if (phase == Phase::Pending) sendTap(startX, startY);
+        phase = Phase::Idle;
         return;
     }
 
@@ -78,52 +79,52 @@ void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
     lastX = t.x;
     lastY = t.y;
 
-    if (phase == IDLE) {
+    if (phase == Phase::Idle) {
         startX = lastX;
         startY = lastY;
         downMs = now;
         // The touch that wakes a dark screen does nothing else.
-        phase = wakeUpScreen() ? SWALLOWED : PENDING;
+        phase = wakeUpScreen() ? Phase::Swallowed : Phase::Pending;
         return;
     }
-    if (phase == SWALLOWED) return;
+    if (phase == Phase::Swallowed) return;
 
     const int dx = lastX - startX;
     const int dy = lastY - startY;
 
-    if (phase == PENDING && rawMode) {
-        phase = HOLDING;
+    if (phase == Phase::Pending && rawMode) {
+        phase = Phase::Holding;
         holdMs = now;
         sendTap(lastX, lastY);
         return;
     }
-    if (phase == PENDING) {
+    if (phase == Phase::Pending) {
         if (abs(dx) > tapSlop() || abs(dy) > tapSlop()) {
-            phase = abs(dx) > abs(dy) ? DRAG_H : DRAG_V;
+            phase = abs(dx) > abs(dy) ? Phase::DragH : Phase::DragV;
             anchorY = startY;
             nextStep = swipeStart();
             horizontalFired = false;
         } else if (now - downMs >= HOLD_MS) {
-            phase = HOLDING;
+            phase = Phase::Holding;
             holdMs = now;
             sendTap(lastX, lastY);
             return;
         }
     }
 
-    if (phase == HOLDING) {
+    if (phase == Phase::Holding) {
         if (now - holdMs >= (rawMode ? RAW_REPEAT_MS : HOLD_REPEAT_MS)) {
             holdMs = now;
             sendTap(lastX, lastY);
         }
-    } else if (phase == DRAG_V) {
+    } else if (phase == Phase::DragV) {
         const int travel = lastY - anchorY;
         if (abs(travel) >= nextStep) {
             anchorY += travel < 0 ? -nextStep : nextStep;
             nextStep = swipeStep();
             sendSwipe(travel < 0 ? SWIPE_UP : SWIPE_DOWN);
         }
-    } else if (phase == DRAG_H) {
+    } else if (phase == Phase::DragH) {
         if (!horizontalFired && abs(dx) >= swipeStart()) {
             horizontalFired = true;
             if (dx < 0) sendSwipe(SWIPE_LEFT);

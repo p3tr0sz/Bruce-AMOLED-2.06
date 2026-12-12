@@ -16,6 +16,15 @@
 #define HAS_1_BUTTON 1
 #endif
 
+// Boards whose glass is rounded off: how far the on-screen keyboard stays in from the sides and
+// down from the top (see generalKeyboard()).
+#ifndef KEYBOARD_INSET_X
+#define KEYBOARD_INSET_X 0
+#endif
+#ifndef KEYBOARD_INSET_TOP
+#define KEYBOARD_INSET_TOP 0
+#endif
+
 int max_FM_size = tftWidth / (LW * FM) - 1;
 int max_FP_size = tftWidth / (LW)-2;
 
@@ -461,8 +470,8 @@ String generalKeyboard(
     String current_text, int max_size, String textbox_title, char keys[KeyboardHeight][KeyboardWidth][2],
     bool mask_input = false
 ) {
-    max_FM_size = tftWidth / (LW * FM) - 1;
-    max_FP_size = tftWidth / (LW)-2;
+    max_FM_size = (tftWidth - 2 * KEYBOARD_INSET_X) / (LW * FM) - 1;
+    max_FP_size = (tftWidth - 2 * KEYBOARD_INSET_X) / (LW * FP) - 2;
     resetTftDisplay();
     epaperRequestFullRefresh(); // e-paper: wipe the previous screen's ghosts (no-op elsewhere)
     touchPoint.Clear();
@@ -516,16 +525,20 @@ String generalKeyboard(
     /*---------------------------------------------------------------------------------------*/
 
     const int PAD = FP + 1;
+    // The keyboard draws its own full-screen layout. Boards whose glass is rounded off keep all
+    // of it this far in from the sides (KB_X) and down from the top (KB_TOP).
+    const int KB_X = KEYBOARD_INSET_X;
+    const int KB_TOP = KEYBOARD_INSET_TOP;
     const int KBLH = (BORDER_OFFSET_FROM_SCREEN_EDGE + 1) + LH * FM;
     const int counter_height = LH * FP;
-    const int top_button_text_y = (FP + 1) + (KBLH - LH * FM) / 2;
-    const int counter_y = KBLH + 4;
-    const int textbox_y = KBLH + counter_height + 5;
+    const int top_button_text_y = KB_TOP + (FP + 1) + (KBLH - LH * FM) / 2;
+    const int counter_y = KB_TOP + KBLH + 4;
+    const int textbox_y = KB_TOP + KBLH + counter_height + 5;
     const int textbox_text_y = textbox_y + 2;
     const int keyboard_start_y = textbox_y + KBLH + 2;
 
-    const int password_button_x = 6 * PAD + 15 * LW * FM + HAS_1_BUTTON * (PAD + 4 * LW * FM);
-    const int password_button_width = tftWidth - password_button_x - PAD;
+    const int password_button_x = KB_X + 6 * PAD + 15 * LW * FM + HAS_1_BUTTON * (PAD + 4 * LW * FM);
+    const int password_button_width = tftWidth - KB_X - password_button_x - PAD;
 #if defined(HAS_TOUCH)
     // Keep existing controls in place and only add Show/Hide when its label fits.
     const bool password_toggle = mask_input && password_button_width >= 4 * LW * FP + 2 * PAD;
@@ -535,18 +548,20 @@ String generalKeyboard(
     const int buttons_number = password_button + (password_toggle ? 1 : 0);
 
     const int btns_layout[6 + HAS_1_BUTTON][3] = {
-        {1 * PAD + 0 * LW * FM,  3 * LW * FM,           1 * PAD + 0 * LW * FM + LW * FM / 2  }, // Ok
-        {2 * PAD + 3 * LW * FM,  3 * LW * FM,           2 * PAD + 3 * LW * FM + LW * FM / 2  }, // ab/A@
-        {3 * PAD + 6 * LW * FM,  3 * LW * FM,           3 * PAD + 6 * LW * FM + LW * FM / 2  }, // <-
-        {4 * PAD + 9 * LW * FM,  3 * LW * FM,           4 * PAD + 9.5 * LW * FM + LW * FM / 2}, // _ {Space}
-        {5 * PAD + 12 * LW * FM, 3 * LW * FM,           5 * PAD + 12 * LW * FM + LW * FM / 2 }, // Ex
+        {KB_X + 1 * PAD + 0 * LW * FM,  3 * LW * FM,           KB_X + 1 * PAD + 0 * LW * FM + LW * FM / 2  }, // Ok
+        {KB_X + 2 * PAD + 3 * LW * FM,  3 * LW * FM,           KB_X + 2 * PAD + 3 * LW * FM + LW * FM / 2  }, // ab/A@
+        {KB_X + 3 * PAD + 6 * LW * FM,  3 * LW * FM,           KB_X + 3 * PAD + 6 * LW * FM + LW * FM / 2  }, // <-
+        {KB_X + 4 * PAD + 9 * LW * FM,  3 * LW * FM,           KB_X + 4 * PAD + 9.5 * LW * FM + LW * FM / 2}, // _ {Space}
+        {KB_X + 5 * PAD + 12 * LW * FM, 3 * LW * FM,           KB_X + 5 * PAD + 12 * LW * FM + LW * FM / 2 }, // Ex
 #if HAS_1_BUTTON
-        {6 * PAD + 15 * LW * FM, 4 * LW * FM,           6 * PAD + 15 * LW * FM + LW * FM / 2 }, // R/D or L/U
+        {KB_X + 6 * PAD + 15 * LW * FM, 4 * LW * FM,           KB_X + 6 * PAD + 15 * LW * FM + LW * FM / 2 }, // R/D or L/U
 #endif
         {password_button_x,      password_button_width, 0                                    }, // Show/Hide, when enabled
     };
 
-    const int key_width = tftWidth / KeyboardWidth;
+    const int key_width = (tftWidth - 2 * KB_X) / KeyboardWidth;
+    // Integer division leaves a few pixels over: split them so the grid stays centred.
+    const int key_x0 = KB_X + ((tftWidth - 2 * KB_X) % KeyboardWidth) / 2;
     const int key_height = (tftHeight - keyboard_start_y) / KeyboardHeight;
     const int text_offset_x = key_width / 2 - LW * FM / 2;
     const int text_offset_y = key_height / 2 - LH * FM / 2;
@@ -565,7 +580,7 @@ String generalKeyboard(
             box_list[k].key = keys[j][i][0];
             box_list[k].key_sh = keys[j][i][1];
             box_list[k].color = ~bruceConfig.bgColor;
-            box_list[k].x = i * key_width;
+            box_list[k].x = key_x0 + i * key_width;
             box_list[k].y = j * key_height + keyboard_start_y;
             box_list[k].w = key_width;
             box_list[k].h = key_height;
@@ -579,7 +594,7 @@ String generalKeyboard(
         box_list[k].key_sh = ' ';
         box_list[k].color = ~bruceConfig.bgColor;
         box_list[k].x = btns_layout[i][0];
-        box_list[k].y = 0;
+        box_list[k].y = KB_TOP;
         box_list[k].w = btns_layout[i][1];
         box_list[k].h = KBLH + 2;
         k++;
@@ -611,19 +626,19 @@ String generalKeyboard(
             if (y < 0 || old_y < 0 || caps != last_caps || direction != last_dir) {
                 last_caps = caps;
                 last_dir = direction;
-                tft.fillRect(0, 1, tftWidth, KBLH + 2, bruceConfig.bgColor);
+                tft.fillRect(0, KB_TOP + 1, tftWidth, KBLH + 2, bruceConfig.bgColor);
                 // Draw the buttons_strings borders
                 for (int i = 0; i < buttons_number; ++i) {
                     tft.drawRect(
                         btns_layout[i][0],
-                        2,
+                        KB_TOP + 2,
                         btns_layout[i][1],
                         KBLH,
                         getComplementaryColor2(bruceConfig.bgColor)
                     );
                 }
 
-                tft.drawRect(3, textbox_y, tftWidth - 3, KBLH, bruceConfig.priColor); // typed string border
+                tft.drawRect(KB_X + 3, textbox_y, tftWidth - 2 * KB_X - 3, KBLH, bruceConfig.priColor); // typed string border
 
                 /* Highlight the corresponding button when the user cursor is over it */
                 // OK
@@ -631,7 +646,7 @@ String generalKeyboard(
                     tft.setTextColor(bruceConfig.bgColor, getComplementaryColor2(bruceConfig.bgColor));
                     tft.fillRect(
                         btns_layout[0][0],
-                        2,
+                        KB_TOP + 2,
                         btns_layout[0][1],
                         KBLH,
                         getComplementaryColor2(bruceConfig.bgColor)
@@ -643,7 +658,7 @@ String generalKeyboard(
                     tft.setTextColor(bruceConfig.bgColor, getComplementaryColor2(bruceConfig.bgColor));
                     tft.fillRect(
                         btns_layout[1][0],
-                        2,
+                        KB_TOP + 2,
                         btns_layout[1][1],
                         KBLH,
                         getComplementaryColor2(bruceConfig.bgColor)
@@ -653,14 +668,14 @@ String generalKeyboard(
                     // 1-bit panel: grey turns into specks; mark the active state with an inner frame
                     tft.drawRect(
                         btns_layout[1][0] + 2,
-                        4,
+                        KB_TOP + 4,
                         btns_layout[1][1] - 4,
                         KBLH - 4,
                         getComplementaryColor2(bruceConfig.bgColor)
                     );
                     tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), bruceConfig.bgColor);
 #else
-                    tft.fillRect(btns_layout[1][0], 2, btns_layout[1][1], KBLH, TFT_DARKGREY);
+                    tft.fillRect(btns_layout[1][0], KB_TOP + 2, btns_layout[1][1], KBLH, TFT_DARKGREY);
                     tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), TFT_DARKGREY);
 #endif
                 } else tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), bruceConfig.bgColor);
@@ -670,7 +685,7 @@ String generalKeyboard(
                     tft.setTextColor(bruceConfig.bgColor, getComplementaryColor2(bruceConfig.bgColor));
                     tft.fillRect(
                         btns_layout[2][0],
-                        2,
+                        KB_TOP + 2,
                         btns_layout[2][1],
                         KBLH,
                         getComplementaryColor2(bruceConfig.bgColor)
@@ -682,7 +697,7 @@ String generalKeyboard(
                     tft.setTextColor(bruceConfig.bgColor, getComplementaryColor2(bruceConfig.bgColor));
                     tft.fillRect(
                         btns_layout[3][0],
-                        2,
+                        KB_TOP + 2,
                         btns_layout[3][1],
                         KBLH,
                         getComplementaryColor2(bruceConfig.bgColor)
@@ -694,7 +709,7 @@ String generalKeyboard(
                     tft.setTextColor(bruceConfig.bgColor, getComplementaryColor2(bruceConfig.bgColor));
                     tft.fillRect(
                         btns_layout[4][0],
-                        2,
+                        KB_TOP + 2,
                         btns_layout[4][1],
                         KBLH,
                         getComplementaryColor2(bruceConfig.bgColor)
@@ -707,7 +722,7 @@ String generalKeyboard(
                     tft.setTextColor(bruceConfig.bgColor, getComplementaryColor2(bruceConfig.bgColor));
                     tft.fillRect(
                         btns_layout[5][0],
-                        2,
+                        KB_TOP + 2,
                         btns_layout[5][1],
                         KBLH,
                         getComplementaryColor2(bruceConfig.bgColor)
@@ -717,14 +732,14 @@ String generalKeyboard(
                     // 1-bit panel: grey turns into specks; mark the active state with an inner frame
                     tft.drawRect(
                         btns_layout[5][0] + 2,
-                        4,
+                        KB_TOP + 4,
                         btns_layout[5][1] - 4,
                         KBLH - 4,
                         getComplementaryColor2(bruceConfig.bgColor)
                     );
                     tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), bruceConfig.bgColor);
 #else
-                    tft.fillRect(btns_layout[5][0], 2, btns_layout[5][1], KBLH, TFT_DARKGREY);
+                    tft.fillRect(btns_layout[5][0], KB_TOP + 2, btns_layout[5][1], KBLH, TFT_DARKGREY);
                     tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), TFT_DARKGREY);
 #endif
                 } else tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), bruceConfig.bgColor);
@@ -735,7 +750,7 @@ String generalKeyboard(
                     uint16_t fg = getComplementaryColor2(bruceConfig.bgColor);
                     if (highlighted)
                         tft.fillRect(
-                            btns_layout[password_button][0], 2, btns_layout[password_button][1], KBLH, fg
+                            btns_layout[password_button][0], KB_TOP + 2, btns_layout[password_button][1], KBLH, fg
                         );
                     tft.setTextColor(
                         highlighted ? bruceConfig.bgColor : fg, highlighted ? fg : bruceConfig.bgColor
@@ -744,7 +759,7 @@ String generalKeyboard(
                     tft.drawCentreString(
                         show_password ? "Hide" : "Show",
                         btns_layout[password_button][0] + btns_layout[password_button][1] / 2,
-                        2 + (KBLH - LH * FP) / 2,
+                        KB_TOP + 2 + (KBLH - LH * FP) / 2,
                         1
                     );
                     tft.setTextSize(FM);
@@ -756,20 +771,20 @@ String generalKeyboard(
             tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), bruceConfig.bgColor);
             String chars_counter = String(current_text.length()) + "/" + String(max_size);
             tft.fillRect(
-                tftWidth - ((chars_counter.length() * LW * FP) + 2 * BORDER_PAD_X),
+                tftWidth - KB_X - ((chars_counter.length() * LW * FP) + 2 * BORDER_PAD_X),
                 counter_y,
                 (chars_counter.length() * LW * FP) + 2 * BORDER_PAD_X,
                 LH * FP,
                 bruceConfig.bgColor
             ); // clear previous text
             tft.drawString(
-                chars_counter, tftWidth - ((chars_counter.length() * LW * FP) + BORDER_PAD_X), counter_y
+                chars_counter, tftWidth - KB_X - ((chars_counter.length() * LW * FP) + BORDER_PAD_X), counter_y
             );
 
             // Prints the title of the textbox, it should report what the user has to write in it
             tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), 0x5AAB);
             tft.drawString(
-                textbox_title.substring(0, max_FP_size - chars_counter.length() - 1), 3, counter_y
+                textbox_title.substring(0, max_FP_size - chars_counter.length() - 1), KB_X + 3, counter_y
             );
 
             // Drawing the textbox and the currently typed string
@@ -777,9 +792,9 @@ String generalKeyboard(
             // reset the text box if needed
             if (current_text.length() == (max_FM_size) || current_text.length() == (max_FM_size + 1) ||
                 current_text.length() == (max_FP_size) || current_text.length() == (max_FP_size + 1))
-                tft.fillRect(3, textbox_y, tftWidth - 3, KBLH, bruceConfig.bgColor);
+                tft.fillRect(KB_X + 3, textbox_y, tftWidth - 2 * KB_X - 3, KBLH, bruceConfig.bgColor);
             // Clear all old glyphs when toggling visibility or deleting text.
-            if (mask_input) tft.fillRect(4, textbox_y + 1, tftWidth - 5, KBLH - 2, bruceConfig.bgColor);
+            if (mask_input) tft.fillRect(KB_X + 4, textbox_y + 1, tftWidth - 2 * KB_X - 5, KBLH - 2, bruceConfig.bgColor);
             // write the text
             tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor));
 
@@ -789,21 +804,21 @@ String generalKeyboard(
 
                 if (current_text.length() >
                     max_FP_size) { // if its still too long, we divide it into two lines
-                    tft.drawString(visible_text.substring(0, max_FP_size), 5, textbox_text_y);
+                    tft.drawString(visible_text.substring(0, max_FP_size), KB_X + 5, textbox_text_y);
                     tft.drawString(
                         visible_text.substring(max_FP_size, current_text.length()),
-                        5,
+                        KB_X + 5,
                         textbox_text_y + LH * FP
                     );
                 } else {
-                    tft.drawString(visible_text, 5, textbox_text_y);
+                    tft.drawString(visible_text, KB_X + 5, textbox_text_y);
                 }
             } else {
                 // else if it fits, just draw the text
-                tft.drawString(visible_text, 5, textbox_text_y);
+                tft.drawString(visible_text, KB_X + 5, textbox_text_y);
             }
             // Draw the textbox border again(?)
-            tft.drawRect(3, textbox_y, tftWidth - 3, KBLH, bruceConfig.priColor); // typed string border
+            tft.drawRect(KB_X + 3, textbox_y, tftWidth - 2 * KB_X - 3, KBLH, bruceConfig.priColor); // typed string border
 
             tft.setTextColor(getComplementaryColor2(bruceConfig.bgColor), bruceConfig.bgColor);
             tft.setTextSize(FM);
@@ -817,7 +832,7 @@ String generalKeyboard(
             for (int i = 0; i < KeyboardHeight; i++) {
                 for (int j = 0; j < KeyboardWidth; j++) {
                     // key coordinates
-                    int key_x = j * key_width;
+                    int key_x = key_x0 + j * key_width;
                     int key_y = i * key_height + keyboard_start_y;
 
                     // Use the previous coordinates to redraw only the previous letter
@@ -851,15 +866,18 @@ String generalKeyboard(
             tft.setTextSize(FP);
             if (current_text.length() > (max_FP_size)) {
                 cursor_y = textbox_text_y + LH * FP;
-                cursor_x = BORDER_OFFSET_FROM_SCREEN_EDGE + (current_text.length() - max_FP_size) * LW * FP;
+                cursor_x = KB_X + 5 + (current_text.length() - max_FP_size) * LW * FP;
             } else {
                 cursor_y = textbox_text_y;
-                cursor_x = BORDER_OFFSET_FROM_SCREEN_EDGE + current_text.length() * LW * FP;
+                cursor_x = KB_X + 5 + current_text.length() * LW * FP;
             }
         } else {
             cursor_y = textbox_text_y;
-            cursor_x = BORDER_OFFSET_FROM_SCREEN_EDGE + current_text.length() * LW * FM;
+            cursor_x = KB_X + 5 + current_text.length() * LW * FM;
         }
+        // The character helpers print at the display's text cursor. Drawing the keys moves it on
+        // some backends (Arduino_GFX), which left each typed character behind next to the last key.
+        tft.setCursor(cursor_x, cursor_y);
         // Prioritize Serial Input for navigation
         if (SerialCmdPress) { // only for Remote Control, if no type of input was detected on device
             if (check(SelPress)) {
