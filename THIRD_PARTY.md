@@ -244,3 +244,9 @@ trimmed or adapted. Each retains its original author's license.
   `platformio-espressif32-sunton` board support.
 - **`lib/mquickjs_headers`** — headers generated from the **mquickjs** fork
   above (see `gen_mqjs_headers.py`).
+- **`simulator/shim/vendor/arduino-esp32`** — `String`, `Print`, `Stream` and
+  `FS` sources of Espressif's **arduino-esp32** core (tag 3.3.0,
+  LGPL-2.1-or-later), compiled for the host by the simulator. Only
+  `vfs_api.cpp` is modified (two lines, marked `bruce-sim:`). The simulator's
+  build also downloads Arduino_GFX, ArduinoJson, SimpleCLI, ESP32Time,
+  JPEGDecoder, PNGdec and AnimatedGIF, the same libraries as the firmware.

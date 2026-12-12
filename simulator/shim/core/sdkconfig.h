@@ -1,0 +1,11 @@
+// Minimal sdkconfig for the simulated Waveshare ESP32-S3-Touch-AMOLED-2.06.
+#pragma once
+#define CONFIG_IDF_TARGET_ESP32S3 1
+#define CONFIG_IDF_TARGET "esp32s3"
+#define CONFIG_FREERTOS_HZ 1000
+#define CONFIG_ESP_PHY_MAX_TX_POWER 20
+#define CONFIG_BT_NIMBLE_ENABLED 1
+#define CONFIG_BT_ENABLED 1
+#define CONFIG_TINYUSB_ENABLED 1
+#define CONFIG_SPIRAM 1
+#define CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ 240
