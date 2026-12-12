@@ -7,6 +7,7 @@
 #include "mykeyboard.h"
 #include "settings.h" //for timeStr
 #include "utils.h"
+#include "watch_home.h"
 #include <JPEGDecoder.h>
 #include <interface.h> //for charging ischarging to print charging indicator
 #include <memory>
@@ -125,7 +126,7 @@ static void drawGradientButton(
 ** Description:   Draw touch screen footer
 ***************************************************************************************/
 void TouchFooter(uint16_t color) {
-#if defined(HAS_TOUCH)
+#if defined(HAS_TOUCH) && !defined(HIDE_TOUCH_FOOTER)
     const int third = tftWidth / 3;
     const int gap = 2;
     // Fixed size, ending 1 px above the bottom of the screen; the main border stays clear of them
@@ -161,7 +162,7 @@ static inline bool inRect(int px, int py, int x, int y, int w, int h) {
 // Close button rectangle
 #define CLOSE_BTN_W (5 * LW * FM + 4)
 #define CLOSE_BTN_H (LH * FM + 4)
-#define CLOSE_BTN_X (tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - CLOSE_BTN_W)
+#define CLOSE_BTN_X (tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - STATUS_BAR_INSET_X - CLOSE_BTN_W)
 #define CLOSE_BTN_Y BORDER_OFFSET_FROM_SCREEN_EDGE
 
 /***************************************************************************************
@@ -786,10 +787,9 @@ int loopOptions(
     int subPrevIndex = -1;         // selection at the last redraw (detects selection changes made by buttons)
     s_subScrollRow = -1;           // start with the view following the selection
     s_subHideSelection = itemList; // touch: nothing is selected until a button press moves the selection
-    // The tap that opened this menu may still be pending (the input task clears it a few ms later);
-    // it must not land on whatever this menu draws under the finger.
-    touchPoint.pressed = false;
-    touchSwipe = 0;
+    // The tap that opened this menu may still be pending (the input task clears it a few ms later),
+    // and the finger may still be down; neither must land on whatever this menu draws under it.
+    hal_touch_gesture_cancel();
 #endif
     if (!compact) drawMainBorder();
     while (1) {
@@ -882,7 +882,14 @@ int loopOptions(
                 if (dir != 0 && gridSwipeHandler(dir, index, newIndex)) {
                     index = newIndex;
                     redraw = true;
+                    hal_touch_gesture_cancel(); // one page per swipe, however far the finger goes
                 }
+#if defined(HAS_WATCH_HOME)
+                else if (swipe == SWIPE_DOWN) { // pulled down on the first page: back to the watch face
+                    watchHomeRequested = true;
+                    break;
+                }
+#endif
             } else if (!touchZoneOutsideFooterEnabled) {
                 swipeMove = dir; // with the zones on, the gesture layer already sent Prev/Next
             }
@@ -1036,6 +1043,12 @@ int loopOptions(
             index = -1;
             break;
         }
+#if defined(HAS_WATCH_HOME)
+        if (menuType == MENU_TYPE_MAIN && check(EscPress)) { // Esc on the app list: the watch face
+            watchHomeRequested = true;
+            break;
+        }
+#endif
         if (menuType == MENU_TYPE_MAIN && mainMenuGridColumns > 1 &&
             mainMenuGridColumns < static_cast<int>(options.size())) {
             int rowStep = 0;
@@ -1511,7 +1524,11 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title, boo
 
     int itemGap = max(2, unit - 1);
 #if defined(HAS_TOUCH)
+#if defined(TOUCH_MENU_ROW_H)
+    int itemH = TOUCH_MENU_ROW_H; // the board knows how many pixels a fingertip covers on its panel
+#else
     int itemH = (textH + 14) * 5 / 4; // touch - rows are 25% taller so they are easier to hit with a finger
+#endif
 #else
     int itemH = textH + 2 * unit + 2; // vertical padding per row scales with the screen
 #endif
@@ -1537,7 +1554,11 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title, boo
 
 #if defined(HAS_TOUCH)
     // On Touch devices when the list overflows need to reserve space on the right for scroll arrows.
+#if defined(HAS_TOUCH_GESTURES)
+    const int arrowW = 0; // the list is scrolled by swiping, the scrollbar alone shows the position
+#else
     const int arrowW = menuSize > visibleItems ? 34 : 0;
+#endif
 #else
     const int arrowW = 0;
 #endif
@@ -1687,9 +1708,10 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title, boo
             !enabled ? TFT_DARKGREY : (selected ? background : (marked ? secondary : accent));
 #endif
         tft.setTextColor(textColor);
-        tft.setTextDatum(ML_DATUM);
-        tft.drawString(text, textX, y + h / 2 + itemTextSize / 2, SMOOTH_FONT);
+        // Centred by hand from the top-left datum: not every display backend implements ML_DATUM
+        // (the Arduino_GFX one draws it as top-left, which leaves the label below the middle).
         tft.setTextDatum(TL_DATUM);
+        tft.drawString(text, textX, y + h / 2 + itemTextSize / 2 - (LH * itemTextSize) / 2, SMOOTH_FONT);
 
         if (marked) { // Tick at the right end of the row, scaled to the row height (designed for 34 px rows)
             const int sc = min(h, 40);
@@ -1778,7 +1800,7 @@ void drawStatusBar(bool showBattery) {
         if (bat > 0) drawBatteryStatus(bat);
     }
 
-    if (bruceConfig.theme.border) {
+    if (BORDER_ENABLED) {
         tft.drawRoundRect(
             BORDER_OFFSET_FROM_SCREEN_EDGE,
             BORDER_OFFSET_FROM_SCREEN_EDGE,
@@ -1797,8 +1819,8 @@ void drawStatusBar(bool showBattery) {
     }
 
     if (clock_set) {
-        setTftDisplay(BORDER_PAD_X, STATUS_TEXT_Y, bruceConfig.priColor, FP, bruceConfig.bgColor);
-        tft.fillRect(BORDER_PAD_X, STATUS_TEXT_Y, LW * FP * 10, LH * FP, bruceConfig.bgColor);
+        setTftDisplay(STATUS_TEXT_X, STATUS_TEXT_Y, bruceConfig.priColor, FP, bruceConfig.bgColor);
+        tft.fillRect(STATUS_TEXT_X, STATUS_TEXT_Y, LW * FP * 10, LH * FP, bruceConfig.bgColor);
 #if defined(HAS_RTC)
         updateTimeStr(_rtc.getTimeStruct());
 #else
@@ -1806,7 +1828,7 @@ void drawStatusBar(bool showBattery) {
 #endif
         tft.print(timeStr);
     } else {
-        setTftDisplay(BORDER_PAD_X, STATUS_TEXT_Y, bruceConfig.priColor, FP, bruceConfig.bgColor);
+        setTftDisplay(STATUS_TEXT_X, STATUS_TEXT_Y, bruceConfig.priColor, FP, bruceConfig.bgColor);
         tft.print("BRUCE " + String(BRUCE_VERSION));
     }
 
@@ -1964,7 +1986,7 @@ void drawBatteryStatus(uint8_t bat) {
     const int battH = STATUS_BAR_HEIGHT - (5 + BORDER_OFFSET_FROM_SCREEN_EDGE + FP * 2);
     const int battW = 2 * battH;
     const int battY = BORDER_OFFSET_FROM_SCREEN_EDGE + FP;
-    const int battX = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - battW - FP;
+    const int battX = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - STATUS_BAR_INSET_X - battW - FP;
     const int insetX = FP;
     const int insetY = FP;
     const int barW = battW - 2 * insetX;

@@ -9,14 +9,25 @@
 #include <globals.h>
 // -DHIDE_BORDER: never draw the rounded border or the status bar separator line (overrides theme.border), and
 // let the UI use the space the border occupied: edge offset 5 -> 1 px, text padding LW*FP+4 -> LW*FP.
+// -DBORDER_OFFSET_FROM_SCREEN_EDGE=n: keep the whole UI n px away from the glass edge instead, for
+// panels whose corners are rounded off.
 #if defined(HIDE_BORDER)
 #define BORDER_ENABLED false
+#ifndef BORDER_OFFSET_FROM_SCREEN_EDGE
 #define BORDER_OFFSET_FROM_SCREEN_EDGE 1
+#endif
 #define BORDER_PAD_X (LW * FP)
 #else
 #define BORDER_ENABLED (bruceConfig.theme.border)
+#ifndef BORDER_OFFSET_FROM_SCREEN_EDGE
 #define BORDER_OFFSET_FROM_SCREEN_EDGE 2
+#endif
 #define BORDER_PAD_X (LW * FP + 4)
+#endif
+// -DSTATUS_BAR_INSET_X=n: pull the clock, battery and close button n px further in from the sides.
+// The status bar is the top band of the screen, where rounded corners cut in the deepest.
+#ifndef STATUS_BAR_INSET_X
+#define STATUS_BAR_INSET_X 0
 #endif
 // Gap between the main border and the bottom of the UI area (tftHeight). On touch screens the footer buttons
 // start right there, so the border keeps clear of them whatever the side offset is.
@@ -34,6 +45,7 @@
 #define STATUS_BAR_HEIGHT (LH * FM + 9 + BORDER_OFFSET_FROM_SCREEN_EDGE)
 #endif
 #define STATUS_TEXT_Y (BORDER_OFFSET_FROM_SCREEN_EDGE + 10 - 3 * FP)
+#define STATUS_TEXT_X (BORDER_PAD_X + STATUS_BAR_INSET_X)
 #define BORDER_PAD_Y (STATUS_BAR_HEIGHT - 2)
 #define MENU_TYPE_MAIN 0
 #define MENU_TYPE_SUBMENU 1

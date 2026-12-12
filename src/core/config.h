@@ -106,7 +106,11 @@ public:
     int devMode = 0;
 
     int colorInverted = DEFAULT_COLOR_INVERTED;
+#if defined(DEFAULT_MAIN_MENU_STYLE) // boards where the grid is the better fit can start with it
+    int mainMenuStyle = DEFAULT_MAIN_MENU_STYLE;
+#else
     int mainMenuStyle = MAIN_MENU_CAROUSEL;
+#endif
     int badUSBBLEKeyboardLayout = 0;
     uint16_t badUSBBLEKeyDelay = 10;
     bool badUSBBLEShowOutput = true;

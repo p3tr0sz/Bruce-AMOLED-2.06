@@ -1,4 +1,5 @@
 #include "core/main_menu.h"
+#include "core/watch_home.h"
 #include <globals.h>
 
 #include "core/bus_HAL.h"
@@ -614,6 +615,12 @@ void loop() {
     }
 #endif
 
+#if defined(HAS_WATCH_HOME)
+    if (watchHomeRequested) {
+        watchHome(); // returns when the app list is wanted
+        tft.fillScreen(bruceConfig.bgColor);
+    }
+#endif
     mainMenu.begin();
     delay(1);
 }

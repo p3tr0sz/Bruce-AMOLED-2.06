@@ -30,6 +30,7 @@ int16_t anchorY;         // vertical travel is measured from here
 int16_t nextStep;        // travel that fires the next vertical step
 bool horizontalFired;    // one horizontal swipe per touch
 uint32_t downMs, contactMs, holdMs;
+volatile bool cancelRequested = false; // set from other tasks, taken by the input task
 
 void sendTap(int16_t x, int16_t y) {
     touchPoint.x = x;
@@ -57,6 +58,11 @@ void sendSwipe(TouchSwipe dir) {
 
 void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
     const uint32_t now = millis();
+
+    if (cancelRequested) {
+        cancelRequested = false;
+        if (phase != IDLE) phase = SWALLOWED;
+    }
 
     if (!down) {
         if (phase == IDLE || now - contactMs < RELEASE_MS) return;
@@ -118,6 +124,13 @@ void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t) {
     }
 }
 
+void hal_touch_gesture_cancel() {
+    cancelRequested = true;
+    touchPoint.pressed = false;
+    touchSwipe = 0;
+}
+
 #else
 void hal_touch_gesture_feed(bool, const BruceTouchPoint &) {}
+void hal_touch_gesture_cancel() {}
 #endif

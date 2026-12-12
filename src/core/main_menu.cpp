@@ -131,11 +131,21 @@ int MainMenu::gridIndexOf(MenuItemInterface *item) {
 void MainMenu::buildGridLayout(int itemCount) {
     // Floor so a cell never gets too small to tap/read — this is what triggers paging, not a
     // preferred size. Scaled by FP so it still means something on high-res boards.
+#if defined(GRID_MIN_CELL_W) && defined(GRID_MIN_CELL_H)
+    // The board says how small a cell may get, in pixels of its own panel.
+    const int MIN_CELL_W = GRID_MIN_CELL_W;
+    const int MIN_CELL_H = GRID_MIN_CELL_H;
+#else
     const int MIN_CELL_W = 54 * FP;
     const int MIN_CELL_H = 40 * FP;
+#endif
     // Right-edge column reserved for the scrollbar and the page-up/page-down tap zone (see
     // MainMenu::handleGridPageTap()) — wide enough to actually tap, not just the 3px bar itself.
+#if defined(HAS_TOUCH_GESTURES)
+    const int PAGE_TAP_W = 8; // pages are turned by swiping: room for the bar is enough
+#else
     const int PAGE_TAP_W = 4 * BORDER_OFFSET_FROM_SCREEN_EDGE;
+#endif
 
     if (itemCount < 1) itemCount = 1;
 

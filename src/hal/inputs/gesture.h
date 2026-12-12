@@ -30,4 +30,9 @@ enum TouchSwipe : uint8_t {
 // panel, `t` is where (rotated to screen coordinates; ignored when !down).
 void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t);
 
+// Ignore the rest of the touch in progress, until the finger lifts. For a screen that just
+// changed under the finger: what follows was meant for the screen that is gone. Safe to call
+// from any task, and when nothing is touching.
+void hal_touch_gesture_cancel();
+
 #endif

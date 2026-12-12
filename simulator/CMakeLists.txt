@@ -56,6 +56,9 @@ set(BOARD_DEFS
   TFT_COL_OFS1=22 TFT_ROW_OFS1=0 TFT_COL_OFS2=0 TFT_ROW_OFS2=0
   DEVICE_NAME="Waveshare AMOLED 2.06" BTN_ALIAS="BOOT"
   ROTATION=0 DEFAULT_COLOR_INVERTED=0
+  HAS_WATCH_HOME=1 DEFAULT_MAIN_MENU_STYLE=1 HIDE_TOUCH_FOOTER=1
+  FP=2 FM=3 FG=4 TOUCH_MENU_ROW_H=64 GRID_MIN_CELL_W=110 GRID_MIN_CELL_H=125
+  HIDE_BORDER=1 BORDER_OFFSET_FROM_SCREEN_EDGE=14 STATUS_BAR_INSET_X=30 TOUCH_FOOTER_HEIGHT=40
   "IR_TX_PINS={{\"Unavailable\", -1}}" "IR_RX_PINS={{\"Unavailable\", -1}}"
   "RF_TX_PINS={{\"Unavailable\", -1}}" "RF_RX_PINS={{\"Unavailable\", -1}}"
   DEEPSLEEP_WAKEUP_PIN=0 DEEPSLEEP_PIN_ACT=LOW
@@ -130,6 +133,7 @@ set(FW_SOURCES
   ${FW}/src/core/display.cpp
   ${FW}/src/core/mykeyboard.cpp
   ${FW}/src/core/main_menu.cpp
+  ${FW}/src/core/watch_home.cpp
   ${FW}/src/core/theme.cpp
   ${FW}/src/core/config.cpp
   ${FW}/src/core/configPins.cpp
