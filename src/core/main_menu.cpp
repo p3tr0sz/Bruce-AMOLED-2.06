@@ -36,6 +36,9 @@ MainMenu::MainMenu() {
     gridPageTapHandler = [](int x, int y, int currentIndex, int &newIndex) -> bool {
         return mainMenu.handleGridPageTap(x, y, currentIndex, newIndex);
     };
+    gridSwipeHandler = [](int pages, int currentIndex, int &newIndex) -> bool {
+        return mainMenu.handleGridSwipe(pages, currentIndex, newIndex);
+    };
 #endif
 }
 
@@ -313,6 +316,30 @@ bool MainMenu::handleGridPageTap(int x, int y, int currentIndex, int &newIndex) 
     int col = currentIndex % _grid.cols;
     int itemCount = static_cast<int>(options.size());
     newIndex = min(targetScroll * _grid.cols + col, itemCount - 1);
+    return true;
+}
+
+/*********************************************************************
+**  Function: handleGridSwipe
+**  Scrolls the grid a page back (-1) or on (+1). The view is moved here rather than left to
+**  drawGrid(), which only scrolls as far as it takes to keep the selection visible; the
+**  selection follows into the new page, in the same column and screen row where it can.
+**********************************************************************/
+bool MainMenu::handleGridSwipe(int pages, int currentIndex, int &newIndex) {
+    int maxScroll = _grid.rows - _grid.visibleRows;
+    if (maxScroll <= 0) return false; // everything already fits on one page
+
+    int targetScroll = min(maxScroll, max(0, _gridScroll + pages * _grid.visibleRows));
+    if (targetScroll == _gridScroll) return false;
+
+    int itemCount = static_cast<int>(options.size());
+    int col = currentIndex % _grid.cols;
+    int row = currentIndex / _grid.cols - _gridScroll; // row on screen
+    if (row < 0 || row >= _grid.visibleRows) row = 0;
+    newIndex = min((targetScroll + row) * _grid.cols + col, itemCount - 1);
+
+    _gridScroll = targetScroll;
+    _gridRedrawAll = true;
     return true;
 }
 

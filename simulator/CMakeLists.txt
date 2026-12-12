@@ -49,7 +49,7 @@ set(BOARD_DEFS
   ENABLE_RAM_LOGGING=1 BRUCE_NO_IQ_RECORD=1
   # boards/waveshare-amoled-2-06/waveshare-amoled-2-06.ini
   CORE_DEBUG_LEVEL=1 ARDUINO_USB_CDC_ON_BOOT=1 ARDUINO_USB_MODE=1 BOARD_HAS_PSRAM=1
-  HAS_TOUCH=1 HAS_1_BUTTON=1
+  HAS_TOUCH=1 HAS_TOUCH_GESTURES=1 HAS_1_BUTTON=1
   TFT_DATABUS_N=1 TFT_DISPLAY_DRIVER_N=41 USE_CANVAS=1
   TFT_WIDTH=410 TFT_HEIGHT=502
   TFT_CS=12 TFT_RST=8 TFT_SCLK=11 TFT_D0=4 TFT_D1=5 TFT_D2=6 TFT_D3=7 TFT_IPS=0
@@ -122,6 +122,7 @@ set(FW_SOURCES
   ${FW}/lib/DisplayDrivers/src/DisplayConfig.cpp
   ${FW}/src/hal/inputs/buttons.cpp
   ${FW}/src/hal/inputs/touch.cpp
+  ${FW}/src/hal/inputs/gesture.cpp
   ${FW}/src/hal/power/gauge.cpp
   ${FW}/src/hal/power/pmic.cpp
   ${FW}/src/hal/bright/bright.cpp

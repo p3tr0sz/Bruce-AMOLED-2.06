@@ -165,6 +165,9 @@ extern BruceTouchPoint touchPoint;
 // same as physical buttons. A screen that wants to hit-test raw taps itself (e.g. tap-to-select in
 // loopOptions) sets this false while it runs; the TouchFooter band keeps working either way.
 extern volatile bool touchZoneOutsideFooterEnabled;
+// Last swipe seen by the touch gesture layer (a TouchSwipe, src/hal/inputs/gesture.h), 0 = none.
+// Only boards that feed hal_touch_gesture_feed() ever set it.
+extern volatile uint8_t touchSwipe;
 extern keyStroke KeyStroke;
 extern std::vector<Option> options;
 
@@ -265,6 +268,17 @@ extern inline bool check(volatile bool &btn, bool resetButtonStatus = true) {
     }
     inputUnlock();
     return true;
+}
+
+// Takes the pending swipe (0 = none), the way check() takes a button flag.
+extern inline uint8_t checkSwipe() {
+    if (!touchSwipe) return 0;
+    inputLock();
+    const uint8_t swipe = touchSwipe;
+    touchSwipe = 0;
+    AnyKeyPress = false;
+    inputUnlock();
+    return swipe;
 }
 
 extern gpio_num_t mic_bclk_pin; // used to configure Cardputer ADV Microphone

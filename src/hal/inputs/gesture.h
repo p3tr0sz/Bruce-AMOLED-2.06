@@ -1,0 +1,33 @@
+#ifndef BRUCE_HAL_INPUTS_GESTURE_H
+#define BRUCE_HAL_INPUTS_GESTURE_H
+
+#include <stdint.h>
+
+struct BruceTouchPoint; // include/globals.h
+
+// What a finger did, for boards that report the touch panel continuously
+// (finger down / moving / lifted) instead of one sample per press.
+//
+//   tap           touchPoint + the usual touchHeatMap() zones, sent when the
+//                 finger lifts, at the spot where it landed
+//   press & hold  the same tap, repeated while the finger rests, at the spot
+//                 it is on now (key repeat, dragging a slider)
+//   swipe         touchSwipe; vertical ones repeat as the finger keeps
+//                 travelling, so a list can follow it row by row
+//
+// touchSwipe is cleared by the input task like the button flags; read it with
+// checkSwipe() (include/globals.h).
+enum TouchSwipe : uint8_t {
+    SWIPE_NONE = 0,
+    SWIPE_UP,    // finger moved towards the top: content scrolls on
+    SWIPE_DOWN,  // finger moved towards the bottom
+    SWIPE_LEFT,  // finger moved towards the left
+    SWIPE_RIGHT, // finger moved towards the right
+    SWIPE_BACK,  // SWIPE_RIGHT that started at the left edge: go back
+};
+
+// Call on every pass of InputHandler(): `down` says whether a finger is on the
+// panel, `t` is where (rotated to screen coordinates; ignored when !down).
+void hal_touch_gesture_feed(bool down, const BruceTouchPoint &t);
+
+#endif

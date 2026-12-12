@@ -57,6 +57,8 @@ public:
     // tap zone without depending on this header. Returns true and writes newIndex when (x, y)
     // landed in the zone; currentIndex is used to keep roughly the same column on the new page.
     bool handleGridPageTap(int x, int y, int currentIndex, int &newIndex);
+    // Registered as gridSwipeHandler: scrolls the grid a page back (-1) or on (+1).
+    bool handleGridSwipe(int pages, int currentIndex, int &newIndex);
 
 private:
     struct GridLayout {

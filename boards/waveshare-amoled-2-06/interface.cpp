@@ -3,6 +3,7 @@
 #include "core/utils.h"
 #include "hal/device.h"
 #include "hal/inputs/buttons.h"
+#include "hal/inputs/gesture.h"
 #include "hal/inputs/touch.h"
 #include <Wire.h>
 #include <XPowersLib.h>
@@ -288,15 +289,12 @@ void _setBrightness(uint8_t brightval) {
 ** Handles the variables PrevPress, NextPress, SelPress, AnyKeyPress and EscPress
 **********************************************************************/
 void InputHandler(void) {
-    static unsigned long touchTm = 0;
-    if (millis() - touchTm > 200 || LongPress) {
-        BruceTouchPoint t;
-        if (ft3168_read(t)) {
-            touchTm = millis();
-            panelWake.store(true);
-            hal_touch_apply(t);
-        }
-    }
+    // Sampled on every pass: the gesture layer needs to see the finger travel
+    // and lift, not one point per press.
+    BruceTouchPoint t;
+    const bool down = ft3168_read(t);
+    if (down) panelWake.store(true);
+    hal_touch_gesture_feed(down, t);
 
     // PWR key: a short press is Esc
     static unsigned long pmuTm = 0;

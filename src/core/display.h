@@ -47,6 +47,9 @@ extern uint8_t mainMenuGridColumns;
 // the grid without display.cpp depending on MainMenu's header. Returns true and writes newIndex
 // when (x, y) landed in the page zone (only meaningful when mainMenuGridColumns > 1).
 extern bool (*gridPageTapHandler)(int x, int y, int currentIndex, int &newIndex);
+// Same idea for swipes: scrolls the grid by `pages` (-1 = back, +1 = on) and writes the index that
+// stays selected. Returns false when the grid cannot scroll that way.
+extern bool (*gridSwipeHandler)(int pages, int currentIndex, int &newIndex);
 
 void panelSleep(bool on);
 void turnOffDisplay();

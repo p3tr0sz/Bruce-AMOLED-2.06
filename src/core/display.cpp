@@ -2,6 +2,7 @@
 #include "epaper.h"
 #include "core/wifi/webInterface.h" // for server
 #include "core/wifi/wg.h"           //for isConnectedWireguard to print wireguard lock
+#include "hal/inputs/gesture.h"
 #include "hal/power/gauge.h"
 #include "mykeyboard.h"
 #include "settings.h" //for timeStr
@@ -14,6 +15,7 @@
 
 uint8_t mainMenuGridColumns = 0;
 bool (*gridPageTapHandler)(int x, int y, int currentIndex, int &newIndex) = nullptr;
+bool (*gridSwipeHandler)(int pages, int currentIndex, int &newIndex) = nullptr;
 
 #if defined(HAS_TOUCH)
 static bool s_pageUpVisible = false, s_pageDownVisible = false;
@@ -672,6 +674,7 @@ static int s_submenuViewFirst = -1;          // first visible row of the item li
 static const int SUBMENU_MAX_ROWS = 16;
 static int s_subRows = 0;                    // number of visible menu item rows
 static int s_subFirst = 0;                   // option index shown in the first row
+static int s_subMaxFirst = 0;                // last option index the first row can show
 static int s_subCardX = 0, s_subCardW = 0;   // item column
 static int s_subPitch = 1;                   // item height + gap
 static int s_subRowY[SUBMENU_MAX_ROWS];      // top of each visible item row
@@ -783,6 +786,10 @@ int loopOptions(
     int subPrevIndex = -1;         // selection at the last redraw (detects selection changes made by buttons)
     s_subScrollRow = -1;           // start with the view following the selection
     s_subHideSelection = itemList; // touch: nothing is selected until a button press moves the selection
+    // The tap that opened this menu may still be pending (the input task clears it a few ms later);
+    // it must not land on whatever this menu draws under the finger.
+    touchPoint.pressed = false;
+    touchSwipe = 0;
 #endif
     if (!compact) drawMainBorder();
     while (1) {
@@ -857,6 +864,29 @@ int loopOptions(
         }
 
 #if defined(HAS_TOUCH)
+        // Swipes (boards that feed the gesture layer). A list follows the finger row by row, the
+        // main menu grid turns a page, any other menu moves its selection.
+        int swipeMove = 0; // -1 / +1: selection step for the navigation code below
+        if (const uint8_t swipe = checkSwipe()) {
+            const int dir = (swipe == SWIPE_UP || swipe == SWIPE_LEFT)      ? 1
+                            : (swipe == SWIPE_DOWN || swipe == SWIPE_RIGHT) ? -1
+                                                                            : 0;
+            if (itemList) {
+                const int target = min(s_subMaxFirst, max(0, s_subFirst + dir));
+                if ((swipe == SWIPE_UP || swipe == SWIPE_DOWN) && target != s_subFirst) {
+                    s_subScrollRow = target;
+                    redraw = true;
+                }
+            } else if (menuType == MENU_TYPE_MAIN && mainMenuGridColumns > 1 && gridSwipeHandler) {
+                int newIndex;
+                if (dir != 0 && gridSwipeHandler(dir, index, newIndex)) {
+                    index = newIndex;
+                    redraw = true;
+                }
+            } else if (!touchZoneOutsideFooterEnabled) {
+                swipeMove = dir; // with the zones on, the gesture layer already sent Prev/Next
+            }
+        }
         if (itemList) {
             if (touchPoint.pressed) {
                 const uint32_t now = millis();
@@ -936,15 +966,26 @@ int loopOptions(
         if (useTapToSelect && touchPoint.pressed) {
             for (size_t i = 0; i < options.size(); i++) {
                 if (options[i].enabled && options[i].contain(touchPoint.x, touchPoint.y)) {
+#if defined(HAS_TOUCH_GESTURES)
+                    // Taps arrive on lift here, so one is deliberate enough to open the item.
+                    index = static_cast<int>(i);
+                    tapActivate = true;
+#else
                     if (static_cast<int>(i) == index) SelPress = true;
                     else {
                         index = static_cast<int>(i);
                         redraw = true;
                     }
+#endif
                     break;
                 }
             }
             touchPoint.pressed = false;
+        }
+        if (swipeMove != 0) {
+            const int moved = findNextEnabled(index, swipeMove);
+            if (moved >= 0) index = moved;
+            redraw = true;
         }
 #endif
 
@@ -1525,6 +1566,7 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title, boo
     // Publish the row layout for touch hit-testing in loopOptions().
     s_subRows = min(visibleItems, SUBMENU_MAX_ROWS);
     s_subFirst = first;
+    s_subMaxFirst = maxFirstRow;
     s_subCardX = outerX + menuRowInset;
     s_subCardW = outerW - 2 * menuRowInset - arrowW - scrollSpace;
     s_subPitch = max(1, (contentH + itemGap) / visibleItems);

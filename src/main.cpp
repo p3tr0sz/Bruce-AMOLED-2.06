@@ -75,6 +75,7 @@ volatile int EncoderLedChange = 0;
 
 BruceTouchPoint touchPoint;
 volatile bool touchZoneOutsideFooterEnabled = true;
+volatile uint8_t touchSwipe = 0;
 
 keyStroke KeyStroke;
 
@@ -104,6 +105,7 @@ void __attribute__((weak)) taskInputHandler(void *parameter) {
             PrevPagePress = false;
             touchPoint.pressed = false;
             touchPoint.Clear();
+            touchSwipe = 0;
             checkAndRecoverSysI2CBus();
             InputHandler();
             inputUnlock();
