@@ -137,6 +137,7 @@ set(FW_SOURCES
   ${FW}/src/core/main_menu.cpp
   ${FW}/src/core/watch_home.cpp
   ${FW}/src/core/watch_keyboard.cpp
+  ${FW}/src/core/busy.cpp
   ${FW}/src/core/theme.cpp
   ${FW}/src/core/config.cpp
   ${FW}/src/core/configPins.cpp

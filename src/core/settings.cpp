@@ -283,12 +283,14 @@ void setSleepMode() {
 **********************************************************************/
 void setDimmerTimeMenu() {
     int idx = 0;
-    if (bruceConfig.dimmerSet == 10) idx = 0;
-    else if (bruceConfig.dimmerSet == 20) idx = 1;
-    else if (bruceConfig.dimmerSet == 30) idx = 2;
-    else if (bruceConfig.dimmerSet == 60) idx = 3;
-    else if (bruceConfig.dimmerSet == 0) idx = 4;
+    if (bruceConfig.dimmerSet == 5) idx = 0;
+    else if (bruceConfig.dimmerSet == 10) idx = 1;
+    else if (bruceConfig.dimmerSet == 20) idx = 2;
+    else if (bruceConfig.dimmerSet == 30) idx = 3;
+    else if (bruceConfig.dimmerSet == 60) idx = 4;
+    else if (bruceConfig.dimmerSet == 0) idx = 5;
     options = {
+        {"5s",       [=]() { bruceConfig.setDimmer(5); },  bruceConfig.dimmerSet == 5 },
         {"10s",      [=]() { bruceConfig.setDimmer(10); }, bruceConfig.dimmerSet == 10},
         {"20s",      [=]() { bruceConfig.setDimmer(20); }, bruceConfig.dimmerSet == 20},
         {"30s",      [=]() { bruceConfig.setDimmer(30); }, bruceConfig.dimmerSet == 30},

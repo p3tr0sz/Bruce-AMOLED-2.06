@@ -3,6 +3,7 @@
 // Arduino IDE needs to be tweeked to work, follow the instructions:
 // https://github.com/justcallmekoko/ESP32Marauder/wiki/arduino-ide-setup But change the file in:
 // C:\Users\<YOur User>\AppData\Local\Arduino15\packages\m5stack\hardware\esp32\2.0.9
+#include "core/busy.h"
 #include "wifi_atks.h"
 #include "core/display.h"
 #include "core/main_menu.h"
@@ -269,8 +270,10 @@ void wifi_atk_menu() {
     }
     if (scanAtks) {
         int nets;
-        displayTextLine("Scanning..");
-        nets = WiFi.scanNetworks(false, showHiddenNetworks);
+        {
+            BusyIndicator busy("Scanning..");
+            nets = WiFi.scanNetworks(false, showHiddenNetworks);
+        }
         ap_records.clear();
         options = {};
         for (int i = 0; i < nets; i++) {
@@ -339,9 +342,10 @@ void deauthFloodAttack() {
     if (!wifi_atk_setWifi()) return;
 
     int nets;
-ScanNets:
-    displayTextLine("Scanning..");
+ScanNets: {
+    BusyIndicator busy("Scanning..");
     nets = WiFi.scanNetworks(false, showHiddenNetworks);
+}
     ap_records.clear();
     for (int i = 0; i < nets; i++) {
         wifi_ap_record_t record;

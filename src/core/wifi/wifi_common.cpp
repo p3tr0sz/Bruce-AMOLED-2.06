@@ -1,3 +1,4 @@
+#include "core/busy.h"
 #include "core/wifi/wifi_common.h"
 #include "core/display.h"
 #include "core/mykeyboard.h"
@@ -204,8 +205,10 @@ bool wifiConnectMenu(wifi_mode_t mode) {
 
             bool refresh_scan = false;
             do {
-                displayTextLine("Scanning..");
-                nets = WiFi.scanNetworks();
+                {
+                    BusyIndicator busy("Scanning..");
+                    nets = WiFi.scanNetworks();
+                }
 
                 String selSsid = "";
                 int selEnc = 0;
@@ -378,10 +381,12 @@ bool wifiConnecttoKnownNet(void) {
     bool result = false;
     int nets;
     // WiFi.mode(WIFI_MODE_STA);
-    displayTextLine("Scanning Networks..");
-    WiFi.disconnect(true, true);
-    vTaskDelay(10 / portTICK_PERIOD_MS);
-    nets = WiFi.scanNetworks();
+    {
+        BusyIndicator busy("Scanning Networks..");
+        WiFi.disconnect(true, true);
+        vTaskDelay(10 / portTICK_PERIOD_MS);
+        nets = WiFi.scanNetworks();
+    }
     for (int i = 0; i < nets; i++) {
         vTaskDelay(10 / portTICK_PERIOD_MS);
         String ssid = WiFi.SSID(i);

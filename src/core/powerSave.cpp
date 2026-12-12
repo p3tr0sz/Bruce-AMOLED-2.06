@@ -3,7 +3,15 @@
 #include "settings.h"
 
 /* Check if it's time to put the device to sleep */
+// Time between dimming the screen and turning it off. A watch is glanced at, not read: it goes
+// dark soon after it dims.
+#ifndef SCREEN_OFF_DELAY
+#if defined(HAS_WATCH_HOME)
+#define SCREEN_OFF_DELAY 2000
+#else
 #define SCREEN_OFF_DELAY 5000
+#endif
+#endif
 
 void fadeOutScreen(int startValue) {
     for (int brightValue = startValue; brightValue >= 0; brightValue -= 1) {

@@ -65,7 +65,11 @@ void ConfigMenu::displayUIMenu() {
     while (true) {
         std::vector<Option> localOptions = {
             {"Brightness",  [this]() { setBrightnessMenu(); }               },
+#if defined(HAS_WATCH_HOME)
+            {"Screen Off",  [this]() { setDimmerTimeMenu(); }               },
+#else
             {"Dim Time",    [this]() { setDimmerTimeMenu(); }               },
+#endif
             {"Orientation", [this]() { lambdaHelper(gsetRotation, true)(); }},
             {"Menu Layout", [this]() { setMainMenuStyleMenu(); }            },
             {"UI Color",    [this]() { setUIColor(); }                      },

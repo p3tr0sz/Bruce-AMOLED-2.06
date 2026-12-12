@@ -1,3 +1,4 @@
+#include "core/busy.h"
 #include "ble_common.h"
 #include "core/mykeyboard.h"
 #include "core/radio_mem.h"
@@ -177,7 +178,7 @@ bool ble_scan_setup() {
 }
 
 void ble_scan() {
-    displayTextLine("Scanning..");
+    BusyIndicator busy("Scanning..");
 
     options = {};
     options.reserve(MAX_DISPLAY_DEVICES);
@@ -189,6 +190,7 @@ void ble_scan() {
 #endif
 
     if (!ble_scan_setup() || pBLEScan == nullptr) {
+        busy.stop();
         displayError("Failed to init BLE scan");
         return;
     }
@@ -197,6 +199,7 @@ void ble_scan() {
 
     try {
         BLEScanResults foundDevices = pBLEScan->getResults(scanTime * 1000, false);
+        busy.stop();
         int deviceCount = foundDevices.getCount();
         int processedCount = 0;
         int maxToProcess = min(deviceCount, MAX_DISPLAY_DEVICES);
@@ -226,6 +229,7 @@ void ble_scan() {
 
         if (options.size() >= MAX_DISPLAY_DEVICES) { options.emplace_back("... and more devices", nullptr); }
     } catch (...) {
+        busy.stop();
         displayError("BLE scan error");
         pBLEScan->clearResults();
         return;
