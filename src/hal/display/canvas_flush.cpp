@@ -43,6 +43,12 @@ static uint32_t bandHash(const uint16_t *band, int w, int rows, int phase) {
 
 static void flushTask(void *) {
     static uint32_t shown[MAX_BANDS][PHASES];
+    // What goes to the panel is a copy of the changed bands, and the hashes are taken from
+    // that copy. Hashing the live framebuffer and then sending it loses a redraw: with a row
+    // hashed, cleared by the main task just as it is sent, and drawn again the same, the
+    // panel has the cleared row while the hash says it is up to date, for good.
+    static uint16_t *staged = nullptr;
+    static size_t stagedPixels = 0;
     bool first = true;
     int phase = 0;
     unsigned long lastChange = millis();
@@ -82,14 +88,26 @@ static void flushTask(void *) {
 #if defined(CANVAS_FLUSH_PERF_LOG)
         const unsigned long t0 = micros();
 #endif
-        // Hashed before the send: anything drawn in between makes a later
-        // pass differ and go out again, so a change is never left behind.
+        if (stagedPixels != (size_t)w * h) {
+            free(staged);
+            staged = static_cast<uint16_t *>(ps_malloc((size_t)w * h * sizeof(uint16_t)));
+            stagedPixels = staged ? (size_t)w * h : 0;
+            first = true;
+        }
+        // Without the copy (no memory) the live framebuffer is sent, as before
+        const uint16_t *src = staged ? staged : fb;
+
         uint32_t dirty = 0;
         for (int i = 0; i < bands; i++) {
             const uint16_t *band = fb + (size_t)bandTop(i) * w;
             const int rows = bandEnd(i) - bandTop(i);
             if (!first && bandHash(band, w, rows, phase) == shown[i][phase]) continue;
             dirty |= 1UL << i;
+            if (staged) {
+                uint16_t *copy = staged + (size_t)bandTop(i) * w;
+                memcpy(copy, band, (size_t)rows * w * sizeof(uint16_t));
+                band = copy;
+            }
             for (int p = 0; p < PHASES; p++) shown[i][p] = bandHash(band, w, rows, p);
         }
         phase = (phase + 1) % PHASES;
@@ -117,7 +135,7 @@ static void flushTask(void *) {
             int j = i;
             while (j + 1 < bands && (dirty & (1UL << (j + 1)))) j++;
             const int y0 = bandTop(i), y1 = bandEnd(j);
-            out->draw16bitRGBBitmap(0, y0, fb + (size_t)y0 * w, w, y1 - y0);
+            out->draw16bitRGBBitmap(0, y0, const_cast<uint16_t *>(src) + (size_t)y0 * w, w, y1 - y0);
 #if defined(CANVAS_FLUSH_PERF_LOG)
             rowsSent += y1 - y0;
 #endif

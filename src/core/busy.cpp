@@ -69,9 +69,18 @@ void BusyIndicator::stop() {
     xSemaphoreTake(finished, portMAX_DELAY); // the task has drawn its last frame
 }
 
+void showAppLaunch(const String &label) {
+    tft.fillScreen(bruceConfig.bgColor);
+    drawRing(0); // one frame of the spinner: the head dot at the top, the tail fading back
+    tft.setTextSize(FM);
+    tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
+    tft.drawCentreString(label, tftWidth / 2, ringY() + RING_R + 34, 1);
+}
+
 #else
 
 BusyIndicator::BusyIndicator(const String &text) { displayTextLine(text); }
 void BusyIndicator::stop() {}
+void showAppLaunch(const String &) {}
 
 #endif

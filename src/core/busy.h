@@ -20,3 +20,9 @@ public:
 private:
     bool active = false;
 };
+
+// Shown the instant an app is launched from a menu, before its own first frame. Names the app
+// over a dot ring so a slow start shows what is opening instead of a frozen-looking menu. A
+// single static frame (the launcher is on the main task, so it cannot animate while the app
+// blocks): the app's first draw replaces it. No-op off the watch UI.
+void showAppLaunch(const String &label);

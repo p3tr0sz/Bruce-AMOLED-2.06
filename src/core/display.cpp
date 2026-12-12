@@ -1,4 +1,5 @@
 #include "display.h"
+#include "busy.h"
 #include "epaper.h"
 #include "core/wifi/webInterface.h" // for server
 #include "core/wifi/wg.h"           //for isConnectedWireguard to print wireguard lock
@@ -1230,6 +1231,11 @@ int loopOptions(
             touchZoneOutsideFooterEnabled = true;
 #endif
             touchSwipeRightIsBack = SWIPE_RIGHT_IS_BACK_DEFAULT; // what this starts is not the main menu
+#if defined(HAS_WATCH_HOME)
+            // An app opened from the home grid can take a moment to draw its first frame; name it
+            // over a spinner so the launch is visible instead of the grid sitting there looking stuck.
+            if (menuType == MENU_TYPE_MAIN) showAppLaunch(String(options[chosen].label));
+#endif
             options[chosen].operation();
             break;
         }
