@@ -123,7 +123,7 @@ void EspSerialCmd::receiveCommands() {
             recvStatus = WAITING;
         }
 
-        if (popRecv(recvMessage)) {
+        if (popRecv(recvMessage, lastSenderMac)) {
 
             size_t safeLen = std::min<size_t>(recvMessage.dataSize, ESP_DATA_SIZE - 1);
             recvCommand = String(recvMessage.data).substring(0, safeLen);

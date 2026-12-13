@@ -1,3 +1,4 @@
+#include <array>
 #include <sdkconfig.h> // CONFIG_IDF_TARGET_ESP32P4 lives here; must precede the P4 guard below
 #ifndef __ESP_CONNECTION_H__
 #define __ESP_CONNECTION_H__
@@ -57,14 +58,20 @@ protected:
     uint8_t broadcastAddress[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     bool hasAuthorizedPeer = false;
     std::vector<Message> recvQueue;
+    std::vector<std::array<uint8_t, 6>> recvSenders; // sender MAC of each queued frame (parallel to recvQueue)
+    // Pong senders seen by the callback; the main task turns them into menu options
+    uint8_t pendingPeers[ESP_MAX_PEERS][6] = {};
+    uint8_t pendingPeerCount = 0;
     portMUX_TYPE recvMux = portMUX_INITIALIZER_UNLOCKED;
     // Thread-safe access to recvQueue (producer: ESP-NOW callback, consumer: main loop)
-    bool popRecv(Message &out) {
+    bool popRecv(Message &out, uint8_t *senderMac = nullptr) {
         bool ok = false;
         portENTER_CRITICAL(&recvMux);
         if (!recvQueue.empty()) {
             out = recvQueue.front();
             recvQueue.erase(recvQueue.begin());
+            if (senderMac && !recvSenders.empty()) memcpy(senderMac, recvSenders.front().data(), 6);
+            if (!recvSenders.empty()) recvSenders.erase(recvSenders.begin());
             ok = true;
         }
         portEXIT_CRITICAL(&recvMux);
@@ -73,6 +80,7 @@ protected:
     void clearRecv() {
         portENTER_CRITICAL(&recvMux);
         recvQueue.clear();
+        recvSenders.clear();
         portEXIT_CRITICAL(&recvMux);
     }
 

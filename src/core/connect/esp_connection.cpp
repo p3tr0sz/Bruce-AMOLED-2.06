@@ -24,7 +24,17 @@ bool EspConnection::beginSend() {
 
     if (!beginEspnow()) return false;
 
+    pendingPeerCount = 0;
     sendPing();
+    delay(500); // give slower peers time to answer
+    // Build the menu on this task: the callback only records MACs
+    uint8_t found[ESP_MAX_PEERS][6];
+    uint8_t foundCount;
+    portENTER_CRITICAL(&recvMux);
+    foundCount = pendingPeerCount;
+    memcpy(found, pendingPeers, sizeof(found));
+    portEXIT_CRITICAL(&recvMux);
+    for (uint8_t i = 0; i < foundCount; i++) appendPeerToList(found[i]);
 
     loopOptions(peerOptions);
 
@@ -140,8 +150,6 @@ bool EspConnection::setupPeer(const uint8_t *mac) {
 }
 
 void EspConnection::printMessage(Message message) {
-    delay(100);
-
     Serial.println("Message Details:");
     if (message.ping) {
         Serial.println("Ping: " + String(message.ping));
@@ -228,16 +236,28 @@ void EspConnection::onDataRecv(const uint8_t *mac, const uint8_t *incomingData, 
     printMessage(recvMessage);
 
     if (recvMessage.ping) return sendPong(mac);
-    if (recvMessage.pong) return appendPeerToList(mac);
+    if (recvMessage.pong) {
+        portENTER_CRITICAL(&recvMux);
+        bool known = false;
+        for (uint8_t i = 0; i < pendingPeerCount; i++)
+            if (memcmp(pendingPeers[i], mac, 6) == 0) known = true;
+        if (!known && pendingPeerCount < ESP_MAX_PEERS) memcpy(pendingPeers[pendingPeerCount++], mac, 6);
+        portEXIT_CRITICAL(&recvMux);
+        return;
+    }
 
     if (hasAuthorizedPeer && !isAuthorizedPeer(mac)) {
         Serial.printf("ESPNOW: Dropping frame from unauthorized peer %s\n", macToString(mac).c_str());
         return;
     }
 
-    memcpy(lastSenderMac, mac, sizeof(lastSenderMac));
     portENTER_CRITICAL(&recvMux);
-    if (recvQueue.size() < 32) recvQueue.push_back(recvMessage); // bounded: drop on flood
+    if (recvQueue.size() < 32) { // bounded: drop on flood
+        recvQueue.push_back(recvMessage);
+        std::array<uint8_t, 6> sender;
+        memcpy(sender.data(), mac, 6);
+        recvSenders.push_back(sender);
+    }
     portEXIT_CRITICAL(&recvMux);
 }
 
