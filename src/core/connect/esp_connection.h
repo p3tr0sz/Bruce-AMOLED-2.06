@@ -84,6 +84,12 @@ protected:
         portEXIT_CRITICAL(&recvMux);
     }
 
+    // Pairing code -> ESP-NOW PMK/LMK. Unicast frames to/from a paired peer are CCMP-encrypted by the
+    // radio, so a device without the code cannot inject or read them. Empty code = legacy open mode.
+    bool pairingEnabled = false;
+    uint8_t pairLmk[16] = {};
+    void configurePairing();
+
     bool beginSend();
     bool beginEspnow();
 

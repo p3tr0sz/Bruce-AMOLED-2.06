@@ -5,6 +5,8 @@
 #include <WiFi.h>
 #include <algorithm>
 #include <cstring>
+#include <mbedtls/sha256.h>
+#include "core/mykeyboard.h"
 
 // Initialize the static instance pointer
 EspConnection *EspConnection::instance = nullptr;
@@ -49,6 +51,31 @@ bool EspConnection::beginSend() {
     return true;
 }
 
+// The code is asked once per boot and reused by every ESP-NOW feature.
+static String s_pairCode;
+static bool s_pairAsked = false;
+
+void EspConnection::configurePairing() {
+    if (!s_pairAsked) {
+        String code = keyboard("", 16, "Pairing code (empty = none)", true);
+        if (code == "\x1B") code = "";
+        s_pairCode = code;
+        s_pairAsked = true;
+    }
+    pairingEnabled = s_pairCode.length() > 0;
+    if (!pairingEnabled) return;
+
+    uint8_t digest[32];
+    uint8_t pmk[16];
+    String seedPmk = "bruce-espnow-pmk:" + s_pairCode;
+    String seedLmk = "bruce-espnow-lmk:" + s_pairCode;
+    mbedtls_sha256((const uint8_t *)seedPmk.c_str(), seedPmk.length(), digest, 0);
+    memcpy(pmk, digest, 16);
+    mbedtls_sha256((const uint8_t *)seedLmk.c_str(), seedLmk.length(), digest, 0);
+    memcpy(pairLmk, digest, 16);
+    esp_now_set_pmk(pmk);
+}
+
 bool EspConnection::beginEspnow() {
     WiFi.mode(WIFI_STA);
 
@@ -57,6 +84,7 @@ bool EspConnection::beginEspnow() {
         delay(1000);
         return false;
     }
+    configurePairing();
 
     if (!setupPeer(broadcastAddress)) {
         displayError("Failed to add peer");
@@ -131,21 +159,24 @@ void EspConnection::sendPing() {
 void EspConnection::sendPong(const uint8_t *mac) {
     Message message = createPongMessage();
 
-    if (!setupPeer(mac)) return;
+    // Register the pinger so its (encrypted) data frames can be decrypted later, but answer on the
+    // broadcast address: the pinger has not registered us yet and could not decrypt a unicast pong.
+    setupPeer(mac);
 
-    esp_err_t response = esp_now_send(mac, (uint8_t *)&message, sizeof(message));
+    esp_err_t response = esp_now_send(broadcastAddress, (uint8_t *)&message, sizeof(message));
     if (response != ESP_OK) { Serial.printf("Send pong response: %s\n", esp_err_to_name(response)); }
 }
 
 bool EspConnection::setupPeer(const uint8_t *mac) {
-    if (esp_now_is_peer_exist(mac)) return true;
-
+    const bool encrypt = pairingEnabled && memcmp(mac, broadcastAddress, 6) != 0; // broadcast cannot be encrypted
     esp_now_peer_info_t peerInfo = {};
 
     memcpy(peerInfo.peer_addr, mac, 6);
     peerInfo.channel = 0;
-    peerInfo.encrypt = false;
+    peerInfo.encrypt = encrypt;
+    if (encrypt) memcpy(peerInfo.lmk, pairLmk, 16);
 
+    if (esp_now_is_peer_exist(mac)) return esp_now_mod_peer(&peerInfo) == ESP_OK;
     return esp_now_add_peer(&peerInfo) == ESP_OK;
 }
 

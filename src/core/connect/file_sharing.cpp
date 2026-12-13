@@ -66,6 +66,8 @@ void FileSharing::receiveFile() {
     padprintln("Waiting...");
 
     recvFileName = "";
+    bool haveTransferSender = false;
+    uint8_t transferSender[6] = {};
     clearRecv();
     recvStatus = CONNECTING;
 
@@ -86,7 +88,16 @@ void FileSharing::receiveFile() {
         }
 
         Message recvFileMessage;
-        if (popRecv(recvFileMessage)) {
+        uint8_t sender[6];
+        if (popRecv(recvFileMessage, sender)) {
+            // One transfer = one sender, and only file frames: anything else in range is ignored.
+            if (!recvFileMessage.isFile) continue;
+            if (!haveTransferSender) {
+                memcpy(transferSender, sender, 6);
+                haveTransferSender = true;
+            } else if (memcmp(transferSender, sender, 6) != 0) {
+                continue;
+            }
 
             progressHandler(recvFileMessage.bytesSent, recvFileMessage.totalBytes, "Receiving...");
 
@@ -162,6 +173,8 @@ void FileSharing::createFilename(FS *fs, FileSharing::Message fileMessage) {
         recvFileName = "";
         return;
     }
+    // Everything received lands under /Received, whatever folder the sender names.
+    messageFilepath = "/Received/" + messageFilepath;
     if (messageFilepath.length() > 1 && messageFilepath.endsWith("/"))
         messageFilepath.remove(messageFilepath.length() - 1);
     if (!messageFilepath.startsWith("/")) messageFilepath = "/" + messageFilepath;
@@ -178,7 +191,18 @@ void FileSharing::createFilename(FS *fs, FileSharing::Message fileMessage) {
     Serial.print("Ext: ");
     Serial.println(ext);
 
-    if (messageFilepath.length() && !(*fs).exists(messageFilepath)) (*fs).mkdir(messageFilepath);
+    {
+        // create every level: mkdir alone fails for /Received/a/b when /Received is missing
+        String partial;
+        int start = 1;
+        while (start <= (int)messageFilepath.length()) {
+            int e = messageFilepath.indexOf('/', start);
+            if (e < 0) e = messageFilepath.length();
+            partial = messageFilepath.substring(0, e);
+            if (partial.length() > 1 && !(*fs).exists(partial)) (*fs).mkdir(partial);
+            start = e + 1;
+        }
+    }
     if ((*fs).exists(messageFilepath + "/" + filename + ext)) {
         int i = 1;
         filename += "_";
