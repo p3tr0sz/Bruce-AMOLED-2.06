@@ -1,5 +1,6 @@
 #if !defined(LITE_VERSION) && !defined(DISABLE_INTERPRETER)
 #include "interpreter.h"
+#include <atomic>
 #include "core/display.h"
 #include "core/utils.h"
 
@@ -19,6 +20,9 @@ char *scriptDirpath = NULL;
 char *scriptName = NULL;
 
 TaskHandle_t interpreterTaskHandler = NULL;
+// Set by whoever starts a script, cleared only by the interpreter task as it ends. The task
+// handle cannot gate this: the loop used to clear it on "js exit" while the task was alive.
+static std::atomic<bool> interpreterBusy{false};
 
 static int js_interrupt_handler(JSContext *ctx, void *opaque) {
     (void)ctx;
@@ -38,6 +42,7 @@ static void freeScriptBuffers() {
 static void stopInterpreterTask() {
     interpreter_state = -1;
     interpreterTaskHandler = NULL;
+    interpreterBusy = false;
     vTaskDelete(NULL);
 }
 
@@ -166,13 +171,14 @@ void interpreterHandler(void *pvParameters) {
 }
 
 void startInterpreterTask() {
-    if (interpreterTaskHandler != NULL) {
+    bool expected = false;
+    if (!interpreterBusy.compare_exchange_strong(expected, true)) {
         log_w("Interpreter task already running");
         interpreter_state = 1;
         return;
     }
 
-    xTaskCreateUniversal(
+    BaseType_t created = xTaskCreateUniversal(
         interpreterHandler,          // Task function
         "interpreterHandler",        // Task Name
         INTERPRETER_TASK_STACK_SIZE, // Stack size
@@ -181,6 +187,12 @@ void startInterpreterTask() {
         &interpreterTaskHandler,     // Task handle
         ARDUINO_RUNNING_CORE         // run on core the same core as loop task
     );
+    if (created != pdPASS) {
+        log_e("Failed to create interpreter task");
+        freeScriptBuffers();
+        interpreter_state = -1;
+        interpreterBusy = false;
+    }
 }
 
 void run_bjs_script() {
@@ -201,7 +213,7 @@ void run_bjs_script() {
 }
 
 bool run_bjs_script_headless(char *code) {
-    if (interpreterTaskHandler != NULL || script != NULL) {
+    if (interpreterBusy || script != NULL) {
         log_w("Interpreter busy, refusing to start another script");
         return false;
     }
@@ -218,7 +230,7 @@ bool run_bjs_script_headless(char *code) {
 }
 
 bool run_bjs_script_headless(FS &fs, const String &filename) {
-    if (interpreterTaskHandler != NULL || script != NULL) {
+    if (interpreterBusy || script != NULL) {
         log_w("Interpreter busy, refusing to start another script");
         return false;
     }

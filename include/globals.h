@@ -47,7 +47,7 @@ extern tft_sprite draw;
 #include "hal/power/gauge.h"
 #include "hal/power/pmic.h"
 
-extern int8_t interpreter_state; // -1 - stopped, 0 - background, 1 - waiting for foreground, 2 - foreground
+extern volatile int8_t interpreter_state; // -1 - stopped, 0 - background, 1 - waiting for foreground, 2 - foreground
 
 extern BruceConfig bruceConfig;
 extern BruceConfigPins bruceConfigPins;

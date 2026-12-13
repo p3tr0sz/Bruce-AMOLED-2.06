@@ -120,7 +120,7 @@ void __attribute__((weak)) taskInputHandler(void *parameter) {
 unsigned long previousMillis = millis();
 int prog_handler; // 0 - Flash, 1 - LittleFS, 3 - Download
 String cachedPassword = "";
-int8_t interpreter_state = -1;
+volatile int8_t interpreter_state = -1;
 bool sdcardMounted = false;
 bool gpsConnected = false;
 
@@ -611,7 +611,6 @@ void loop() {
         } else {
             Serial.println("Exiting interpreter...");
         }
-        if (interpreter_state == -1) { interpreterTaskHandler = NULL; }
         previousMillis = millis(); // ensure that will not dim screen when get back to menu
     }
 #endif
