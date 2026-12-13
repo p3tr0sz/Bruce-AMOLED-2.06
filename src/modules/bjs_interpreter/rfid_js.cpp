@@ -44,6 +44,12 @@ static void clearSRIXReader() {
     }
 }
 
+// Script teardown: drop the reader singletons if the script did not.
+void rfid_js_release() {
+    clearTagReader();
+    clearSRIXReader();
+}
+
 // ============================================================================
 // RFID FUNCTIONS
 // ============================================================================

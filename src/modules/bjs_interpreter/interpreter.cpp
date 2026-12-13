@@ -24,6 +24,11 @@ TaskHandle_t interpreterTaskHandler = NULL;
 // handle cannot gate this: the loop used to clear it on "js exit" while the task was alive.
 static std::atomic<bool> interpreterBusy{false};
 
+// Per-module teardown, defined next to each module's state (C++ linkage).
+void uart_js_release();
+void subghz_js_release();
+void rfid_js_release();
+
 static int js_interrupt_handler(JSContext *ctx, void *opaque) {
     (void)ctx;
     (void)opaque;
@@ -158,6 +163,9 @@ void interpreterHandler(void *pvParameters) {
 
     // Clean up.
     js_timers_deinit(ctx);
+    uart_js_release();
+    subghz_js_release();
+    rfid_js_release();
     i2c_js_release(); // frees the i2c_bus pins (or restores sys_i2c clock) taken by i2c.begin()
     JS_FreeContext(ctx);
     free(mem_buf);

@@ -175,6 +175,16 @@ JSValue native_subghzTxPulses(JSContext *ctx, JSValue *this_val, int argc, JSVal
     return JS_NewBool(true);
 }
 
+// Script teardown: end an open tx session so the radio is not left in TX setup.
+void subghz_js_release() {
+    if (_txSessionActive) {
+        if (_txPin >= 0) digitalWrite(_txPin, LOW);
+        deinitRfModule();
+    }
+    _txSessionActive = false;
+    _txPin = -1;
+}
+
 JSValue native_subghzTxEnd(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     // usage: subghz.txEnd()
     // Deinitializes the RF module after a txSetup() session

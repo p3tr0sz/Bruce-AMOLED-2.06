@@ -107,6 +107,12 @@ JSValue native_uart_flush(JSContext *ctx, JSValue *, int, JSValue *) {
     return JS_UNDEFINED;
 }
 
+// Script teardown: free Serial1 if the script never called uart.end().
+void uart_js_release() {
+    if (uartReady) Serial1.end();
+    uartReady = false;
+}
+
 JSValue native_uart_end(JSContext *, JSValue *, int, JSValue *) {
     if (uartReady) Serial1.end();
     uartReady = false;
