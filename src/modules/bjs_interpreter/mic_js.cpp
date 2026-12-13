@@ -219,27 +219,33 @@ JSValue native_micCaptureSamples(JSContext *ctx, JSValue *this_val, int argc, JS
 
     bool ok = mic_capture_samples(numSamples, sampleRate, gain, &samples, &actualSampleRate);
 
-    // Build result object
-    JSValue obj = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, obj, "ok", JS_NewBool(ok ? 1 : 0));
-    JS_SetPropertyStr(ctx, obj, "sampleRate", JS_NewInt32(ctx, (int32_t)actualSampleRate));
-    JS_SetPropertyStr(ctx, obj, "numSamples", JS_NewInt32(ctx, (int32_t)numSamples));
+    // Build result object (GC-rooted: any engine allocation may move objects)
+    JSGCRef objRef, arrRef;
+    JS_PushGCRef(ctx, &objRef);
+    JS_PushGCRef(ctx, &arrRef);
+    objRef.val = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, objRef.val, "ok", JS_NewBool(ok ? 1 : 0));
+    JS_SetPropertyStr(ctx, objRef.val, "sampleRate", JS_NewInt32(ctx, (int32_t)actualSampleRate));
+    JS_SetPropertyStr(ctx, objRef.val, "numSamples", JS_NewInt32(ctx, (int32_t)numSamples));
 
     // Create JavaScript array from samples
     if (ok && samples) {
-        JSValue samplesArray = JS_NewArray(ctx, numSamples);
+        arrRef.val = JS_NewArray(ctx, numSamples);
         for (uint32_t i = 0; i < numSamples; i++) {
-            JS_SetPropertyUint32(ctx, samplesArray, i, JS_NewInt32(ctx, (int32_t)samples[i]));
+            JS_SetPropertyUint32(ctx, arrRef.val, i, JS_NewInt32(ctx, (int32_t)samples[i]));
         }
-        JS_SetPropertyStr(ctx, obj, "samples", samplesArray);
+        JS_SetPropertyStr(ctx, objRef.val, "samples", arrRef.val);
 
         // Free native buffer
         free(samples);
     } else {
         // Return empty array on failure
-        JS_SetPropertyStr(ctx, obj, "samples", JS_NewArray(ctx, 0));
+        arrRef.val = JS_NewArray(ctx, 0);
+        JS_SetPropertyStr(ctx, objRef.val, "samples", arrRef.val);
     }
 
+    JS_PopGCRef(ctx, &arrRef);
+    JSValue obj = JS_PopGCRef(ctx, &objRef);
     return obj;
 }
 

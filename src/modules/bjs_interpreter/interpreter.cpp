@@ -26,6 +26,15 @@ static int js_interrupt_handler(JSContext *ctx, void *opaque) {
     return interpreter_state < 0 || (interpreter_state == 2 && check(EscPress));
 }
 
+static void freeScriptBuffers() {
+    free((char *)script);
+    script = NULL;
+    free((char *)scriptDirpath);
+    scriptDirpath = NULL;
+    free((char *)scriptName);
+    scriptName = NULL;
+}
+
 static void stopInterpreterTask() {
     interpreter_state = -1;
     interpreterTaskHandler = NULL;
@@ -69,6 +78,7 @@ void interpreterHandler(void *pvParameters) {
     );
     if (mem_size < 2000) {
         print_errorMessage("Failed to allocate memory for JS engine, try restarting the device");
+        freeScriptBuffers();
         stopInterpreterTask();
         return;
     }
@@ -76,11 +86,19 @@ void interpreterHandler(void *pvParameters) {
     uint8_t *mem_buf = psramAvailable ? (uint8_t *)ps_malloc(mem_size) : (uint8_t *)malloc(mem_size);
     if (mem_buf == NULL) {
         print_errorMessage("Failed to allocate memory for JS engine, try restarting the device");
+        freeScriptBuffers();
         stopInterpreterTask();
         return;
     }
 
     JSContext *ctx = JS_NewContext(mem_buf, mem_size, &js_stdlib);
+    if (ctx == NULL) {
+        print_errorMessage("Failed to create JS context");
+        free(mem_buf);
+        freeScriptBuffers();
+        stopInterpreterTask();
+        return;
+    }
     JS_SetLogFunc(ctx, js_log_func);
     JS_SetInterruptHandler(ctx, js_interrupt_handler);
 
@@ -134,17 +152,12 @@ void interpreterHandler(void *pvParameters) {
     if (JS_IsException(val)) { js_fatal_error_handler(ctx); }
 
     // Clean up.
-    free((char *)script);
-    script = NULL;
-    free((char *)scriptDirpath);
-    scriptDirpath = NULL;
-    free((char *)scriptName);
-    scriptName = NULL;
-
     js_timers_deinit(ctx);
     i2c_js_release(); // frees the i2c_bus pins (or restores sys_i2c clock) taken by i2c.begin()
     JS_FreeContext(ctx);
     free(mem_buf);
+    // bytecode must outlive the context, so free the script buffers last
+    freeScriptBuffers();
 
     printMemoryUsage("deinit interpreter");
 
@@ -188,6 +201,10 @@ void run_bjs_script() {
 }
 
 bool run_bjs_script_headless(char *code) {
+    if (interpreterTaskHandler != NULL || script != NULL) {
+        log_w("Interpreter busy, refusing to start another script");
+        return false;
+    }
     script = code;
     if (script == NULL) { return false; }
     scriptSize = strlen(code);
@@ -201,6 +218,10 @@ bool run_bjs_script_headless(char *code) {
 }
 
 bool run_bjs_script_headless(FS &fs, const String &filename) {
+    if (interpreterTaskHandler != NULL || script != NULL) {
+        log_w("Interpreter busy, refusing to start another script");
+        return false;
+    }
     script = readBigFile(&fs, filename, true, &scriptSize);
     if (script == NULL) { return false; }
 

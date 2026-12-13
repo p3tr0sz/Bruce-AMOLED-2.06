@@ -2,6 +2,8 @@
 #include "dialog_js.h"
 #include "core/scrollableTextArea.h"
 
+#include <deque>
+
 #include "helpers_js.h"
 #include "keyboard_js.h"
 #include "user_classes_js.h"
@@ -11,6 +13,7 @@ typedef struct {
 } TextViewerData;
 
 JSValue native_dialogMessage(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
+    String leftStr, centerStr, rightStr; // own copies: JSCStringBuf is only valid in its scope
     const char *leftButton = NULL;
     const char *centerButton = NULL;
     const char *rightButton = NULL;
@@ -18,17 +21,23 @@ JSValue native_dialogMessage(JSContext *ctx, JSValue *this_val, int argc, JSValu
         JSValue v = JS_GetPropertyStr(ctx, argv[1], "left");
         if (!JS_IsUndefined(v)) {
             JSCStringBuf sb;
-            leftButton = JS_ToCString(ctx, v, &sb);
+            const char *t = JS_ToCString(ctx, v, &sb);
+            leftStr = t ? t : "";
+            leftButton = leftStr.c_str();
         }
         v = JS_GetPropertyStr(ctx, argv[1], "center");
         if (!JS_IsUndefined(v)) {
             JSCStringBuf sb;
-            centerButton = JS_ToCString(ctx, v, &sb);
+            const char *t = JS_ToCString(ctx, v, &sb);
+            centerStr = t ? t : "";
+            centerButton = centerStr.c_str();
         }
         v = JS_GetPropertyStr(ctx, argv[1], "right");
         if (!JS_IsUndefined(v)) {
             JSCStringBuf sb;
-            rightButton = JS_ToCString(ctx, v, &sb);
+            const char *t = JS_ToCString(ctx, v, &sb);
+            rightStr = t ? t : "";
+            rightButton = rightStr.c_str();
         }
     }
     if (argc < 1 || !JS_IsString(ctx, argv[0]))
@@ -115,6 +124,7 @@ JSValue native_dialogChoice(JSContext *ctx, JSValue *this_val, int argc, JSValue
     // usage: dialogChoice(choices : string[] | [key: string, value: string][] | {[key: string]: string})
     // returns: string or empty string
     const char *result = "";
+    std::deque<String> strings; // stable storage for option labels/values (JSCStringBuf is scope-local)
     if (argc < 1 || !JS_IsObject(ctx, argv[0])) {
         return JS_ThrowTypeError(ctx, "dialogChoice: Choice argument must be object or array.");
     }
@@ -130,7 +140,9 @@ JSValue native_dialogChoice(JSContext *ctx, JSValue *this_val, int argc, JSValue
 
             if (JS_IsString(ctx, jsvChoice)) {
                 JSCStringBuf sb;
-                const char *s = JS_ToCString(ctx, jsvChoice, &sb);
+                const char *cs = JS_ToCString(ctx, jsvChoice, &sb);
+                strings.emplace_back(cs ? cs : "");
+                const char *s = strings.back().c_str();
                 options.push_back({s, [&result, s]() { result = s; }});
             } else if (JS_GetClassID(ctx, jsvChoice) == JS_CLASS_ARRAY) {
                 /* element is expected to be [key, value] */
@@ -144,8 +156,13 @@ JSValue native_dialogChoice(JSContext *ctx, JSValue *this_val, int argc, JSValue
                     JSValue jsvValue = JS_GetPropertyUint32(ctx, jsvChoice, 1);
                     if (JS_IsString(ctx, jsvKey) && JS_IsString(ctx, jsvValue)) {
                         JSCStringBuf sb;
-                        const char *key = JS_ToCString(ctx, jsvKey, &sb);
-                        const char *value = JS_ToCString(ctx, jsvValue, &sb);
+                        JSCStringBuf sb2;
+                        const char *ck = JS_ToCString(ctx, jsvKey, &sb);
+                        strings.emplace_back(ck ? ck : "");
+                        const char *key = strings.back().c_str();
+                        const char *cv = JS_ToCString(ctx, jsvValue, &sb2);
+                        strings.emplace_back(cv ? cv : "");
+                        const char *value = strings.back().c_str();
                         options.push_back({key, [value, &result]() { result = value; }});
                     }
                 }
@@ -164,8 +181,11 @@ JSValue native_dialogChoice(JSContext *ctx, JSValue *this_val, int argc, JSValue
             JSValue jsvVal = JS_GetPropertyStr(ctx, argv[0], key);
             if (JS_IsString(ctx, jsvVal)) {
                 JSCStringBuf sb;
-                const char *val = JS_ToCString(ctx, jsvVal, &sb);
-                options.push_back({key, [val, &result]() { result = val; }});
+                const char *cval = JS_ToCString(ctx, jsvVal, &sb);
+                strings.emplace_back(cval ? cval : "");
+                const char *val = strings.back().c_str();
+                strings.emplace_back(key);
+                options.push_back({strings.back().c_str(), [val, &result]() { result = val; }});
             }
         }
     }

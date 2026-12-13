@@ -139,8 +139,8 @@ JSValue js_fill(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
        This avoids creating JS values per element (much faster on ESP32). */
     if (JS_IsTypedArray(ctx, *this_val)) {
         size_t byte_len = 0;
-        char *raw = (char *)JS_GetTypedArrayBuffer(ctx, &byte_len, *this_val);
-        if (!raw) return JS_ThrowTypeError(ctx, "fill() invalid TypedArray backing store");
+        if (!JS_GetTypedArrayBuffer(ctx, &byte_len, *this_val))
+            return JS_ThrowTypeError(ctx, "fill() invalid TypedArray backing store");
 
         /* length is in elements (not bytes) */
         double len_d = 0;
@@ -179,6 +179,11 @@ JSValue js_fill(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
         }
 
         uint32_t count = (uint32_t)(end - start);
+
+        /* fetch the backing store last: argument conversion above may allocate / run user code */
+        byte_len = 0;
+        char *raw = (char *)JS_GetTypedArrayBuffer(ctx, &byte_len, *this_val);
+        if (!raw) return JS_ThrowTypeError(ctx, "fill() invalid TypedArray backing store");
 
         switch (classId) {
             case JS_CLASS_UINT8C_ARRAY:

@@ -76,20 +76,29 @@ JSValue native_wifiConnect(JSContext *ctx, JSValue *this_val, int argc, JSValue 
 JSValue native_wifiScan(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     WiFi.mode(WIFI_MODE_STA);
     int nets = WiFi.scanNetworks();
-    JSValue arr = JS_NewArray(ctx, nets);
+    if (nets < 0) nets = 0;
+    // GC roots: values must be re-read from the ref after any allocation
+    JSGCRef arrRef, objRef;
+    JS_PushGCRef(ctx, &arrRef);
+    JS_PushGCRef(ctx, &objRef);
+    arrRef.val = JS_NewArray(ctx, nets);
     uint32_t idx = 0;
     for (int i = 0; i < nets; i++) {
-        JSValue obj = JS_NewObject(ctx);
+        objRef.val = JS_NewObject(ctx);
         int enctypeInt = int(WiFi.encryptionType(i));
-        const char *enctype = enctypeInt < 12 ? wifi_enc_types[enctypeInt] : "UNKNOWN";
-        JS_SetPropertyStr(ctx, obj, "encryptionType", JS_NewString(ctx, enctype));
-        JS_SetPropertyStr(ctx, obj, "SSID", JS_NewString(ctx, WiFi.SSID(i).c_str()));
-        JS_SetPropertyStr(ctx, obj, "MAC", JS_NewString(ctx, WiFi.BSSIDstr(i).c_str()));
-        JS_SetPropertyStr(ctx, obj, "RSSI", JS_NewInt32(ctx, WiFi.RSSI(i)));
-        JS_SetPropertyStr(ctx, obj, "channel", JS_NewInt32(ctx, WiFi.channel(i)));
-        JS_SetPropertyUint32(ctx, arr, idx++, obj);
+        const char *enctype = (enctypeInt >= 0 && enctypeInt < 12) ? wifi_enc_types[enctypeInt] : "UNKNOWN";
+        JSValue v = JS_NewString(ctx, enctype);
+        JS_SetPropertyStr(ctx, objRef.val, "encryptionType", v);
+        v = JS_NewString(ctx, WiFi.SSID(i).c_str());
+        JS_SetPropertyStr(ctx, objRef.val, "SSID", v);
+        v = JS_NewString(ctx, WiFi.BSSIDstr(i).c_str());
+        JS_SetPropertyStr(ctx, objRef.val, "MAC", v);
+        JS_SetPropertyStr(ctx, objRef.val, "RSSI", JS_NewInt32(ctx, WiFi.RSSI(i)));
+        JS_SetPropertyStr(ctx, objRef.val, "channel", JS_NewInt32(ctx, WiFi.channel(i)));
+        JS_SetPropertyUint32(ctx, arrRef.val, idx++, objRef.val);
     }
-    return arr;
+    JS_PopGCRef(ctx, &objRef);
+    return JS_PopGCRef(ctx, &arrRef);
 }
 
 JSValue native_wifiDisconnect(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
@@ -226,6 +235,7 @@ JSValue native_httpFetch(JSContext *ctx, JSValue *this_val, int argc, JSValue *a
     if (contentLength == -1) {
         String transferEncoding = http.header("transfer-encoding");
         isChunked = transferEncoding.equalsIgnoreCase("chunked");
+        if (isChunked) contentLength = 0;
     }
 
     bool psramFoundValue = psramFound();
@@ -255,20 +265,25 @@ JSValue native_httpFetch(JSContext *ctx, JSValue *this_val, int argc, JSValue *a
             // Read chunk size
             String chunkSizeStr = stream->readStringUntil('\r');
             stream->read();                                         // Consume '\n'
-            int chunkSize = strtol(chunkSizeStr.c_str(), NULL, 16); // Convert hex to int
-            if (chunkSize == 0) break;                              // Last chunk
-            contentLength += chunkSize;
-            if (payload == NULL) {
-                payloadCap = (size_t)contentLength + 1;
-                payload = (char *)(psramFoundValue ? ps_malloc(payloadCap) : malloc(payloadCap));
-            } else {
-                payloadCap = (size_t)contentLength + 1;
-                payload = (char *)(psramFoundValue ? ps_realloc(payload, payloadCap)
-                                                   : realloc(payload, payloadCap));
-            }
-            if (payload == NULL) {
+            long chunkSizeL = strtol(chunkSizeStr.c_str(), NULL, 16); // Convert hex to int
+            if (chunkSizeL <= 0) break;                               // Last chunk or invalid
+            if (chunkSizeL > (4L * 1024 * 1024) || (size_t)contentLength + (size_t)chunkSizeL > (size_t)(4 * 1024 * 1024)) {
+                free(payload);
                 http.end();
-                return JS_ThrowInternalError(ctx, "httpFetch: Memory allocation failed!");
+                return JS_ThrowInternalError(ctx, "httpFetch: chunk too large");
+            }
+            int chunkSize = (int)chunkSizeL;
+            contentLength += chunkSize;
+            {
+                size_t newCap = (size_t)contentLength + 1;
+                char *np = (char *)(psramFoundValue ? ps_realloc(payload, newCap) : realloc(payload, newCap));
+                if (np == NULL) {
+                    free(payload);
+                    http.end();
+                    return JS_ThrowInternalError(ctx, "httpFetch: Memory allocation failed!");
+                }
+                payload = np;
+                payloadCap = newCap;
             }
             // Read chunk data
             int toRead = chunkSize;
@@ -296,14 +311,18 @@ JSValue native_httpFetch(JSContext *ctx, JSValue *this_val, int argc, JSValue *a
         delay(1);
     }
 
-    JSValue headersObj = JS_NewObject(ctx);
+    // GC roots: the engine compacts/moves objects on any allocation, so keep obj/headers rooted
+    JSGCRef objRef, headersRef;
+    JS_PushGCRef(ctx, &objRef);
+    JS_PushGCRef(ctx, &headersRef);
+    objRef.val = JS_UNDEFINED;
+    headersRef.val = JS_NewObject(ctx);
     for (size_t i = 0; i < http.headers(); i++) {
-        JS_SetPropertyStr(
-            ctx, headersObj, http.headerName(i).c_str(), JS_NewString(ctx, http.header(i).c_str())
-        );
+        JSValue hv = JS_NewString(ctx, http.header(i).c_str());
+        JS_SetPropertyStr(ctx, headersRef.val, http.headerName(i).c_str(), hv);
     }
 
-    JSValue obj = JS_NewObject(ctx);
+    objRef.val = JS_NewObject(ctx);
 
     // Check if save option is present
     bool hasSave = false;
@@ -315,20 +334,23 @@ JSValue native_httpFetch(JSContext *ctx, JSValue *this_val, int argc, JSValue *a
     // Only set body property if save is not specified
     if (!hasSave) {
         if (returnResponseType == 0) {
-            JS_SetPropertyStr(ctx, obj, "body", JS_NewStringLen(ctx, (const char *)payload, bytesRead));
+            JSValue bv = JS_NewStringLen(ctx, (const char *)payload, bytesRead);
+            JS_SetPropertyStr(ctx, objRef.val, "body", bv);
         } else if (returnResponseType == 1) {
-            JS_SetPropertyStr(
-                ctx, obj, "body", JS_NewUint8ArrayCopy(ctx, (const uint8_t *)payload, bytesRead)
-            );
+            JSValue bv = JS_NewUint8ArrayCopy(ctx, (const uint8_t *)payload, bytesRead);
+            JS_SetPropertyStr(ctx, objRef.val, "body", bv);
         } else {
             JsonDocument doc;
             DeserializationError error = deserializeJson(doc, payload, bytesRead);
             if (error) {
                 free(payload);
                 http.end();
+                JS_PopGCRef(ctx, &headersRef);
+                JS_PopGCRef(ctx, &objRef);
                 return JS_ThrowInternalError(ctx, "deserializeJson failed: %s", error.c_str());
             }
-            JS_SetPropertyStr(ctx, obj, "body", js_value_from_json_variant(ctx, doc.as<JsonVariantConst>()));
+            JSValue bv = js_value_from_json_variant(ctx, doc.as<JsonVariantConst>());
+            JS_SetPropertyStr(ctx, objRef.val, "body", bv);
         }
     }
 
@@ -372,20 +394,22 @@ JSValue native_httpFetch(JSContext *ctx, JSValue *this_val, int argc, JSValue *a
             fileParams = js_get_path_from_params(ctx, tempArgv, true);
             if (!fileParams.path.startsWith("/")) fileParams.path = "/" + fileParams.path;
 
-            JS_SetPropertyStr(ctx, obj, "saved", JS_NewBool(saveSuccess));
-            JS_SetPropertyStr(ctx, obj, "savedPath", JS_NewString(ctx, fileParams.path.c_str()));
+            JS_SetPropertyStr(ctx, objRef.val, "saved", JS_NewBool(saveSuccess));
+            JSValue spv = JS_NewString(ctx, fileParams.path.c_str());
+            JS_SetPropertyStr(ctx, objRef.val, "savedPath", spv);
         }
     }
 
     free(payload);
-    JS_SetPropertyStr(ctx, obj, "length", JS_NewInt32(ctx, contentLength));
-    JS_SetPropertyStr(ctx, obj, "headers", headersObj);
-    JS_SetPropertyStr(ctx, obj, "response", JS_NewInt32(ctx, httpResponseCode));
-    JS_SetPropertyStr(ctx, obj, "status", JS_NewInt32(ctx, httpResponseCode));
-    JS_SetPropertyStr(ctx, obj, "ok", JS_NewBool(httpResponseCode >= 200 && httpResponseCode < 300));
+    JS_SetPropertyStr(ctx, objRef.val, "length", JS_NewInt32(ctx, contentLength));
+    JS_SetPropertyStr(ctx, objRef.val, "headers", headersRef.val);
+    JS_SetPropertyStr(ctx, objRef.val, "response", JS_NewInt32(ctx, httpResponseCode));
+    JS_SetPropertyStr(ctx, objRef.val, "status", JS_NewInt32(ctx, httpResponseCode));
+    JS_SetPropertyStr(ctx, objRef.val, "ok", JS_NewBool(httpResponseCode >= 200 && httpResponseCode < 300));
 
     http.end();
-    return obj;
+    JS_PopGCRef(ctx, &headersRef);
+    return JS_PopGCRef(ctx, &objRef);
 }
 
 JSValue native_wifiMACAddress(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {

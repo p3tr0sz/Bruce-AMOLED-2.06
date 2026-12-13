@@ -102,7 +102,7 @@ JSValue native_setTextAlign(JSContext *ctx, JSValue *this_val, int argc, JSValue
                 else if (s[0] == 'r') align = 2;
             }
         } else if (JS_IsNumber(ctx, argv[0])) {
-            JS_ToInt32(ctx, (int *)&align, argv[0]);
+            { int t = 0; JS_ToInt32(ctx, &t, argv[0]); align = (uint8_t)(t < 0 ? 0 : t > 2 ? 2 : t); }
         }
     }
     if (argc > 1) {
@@ -116,7 +116,7 @@ JSValue native_setTextAlign(JSContext *ctx, JSValue *this_val, int argc, JSValue
                 else if (s[0] == 'a') baseline = 3;
             }
         } else if (JS_IsNumber(ctx, argv[1])) {
-            JS_ToInt32(ctx, (int *)&baseline, argv[1]);
+            { int t = 0; JS_ToInt32(ctx, &t, argv[1]); baseline = (uint8_t)(t < 0 ? 0 : t > 3 ? 3 : t); }
         }
     }
 
@@ -575,9 +575,9 @@ JSValue native_drawJpg(JSContext *ctx, JSValue *this_val, int argc, JSValue *arg
         base = file.paramOffset;
     }
 
-    if (argc > base && JS_IsNumber(ctx, argv[base + 1])) JS_ToInt32(ctx, &x, argv[base + 1]);
-    if (argc > base + 1 && JS_IsNumber(ctx, argv[base + 2])) JS_ToInt32(ctx, &y, argv[base + 2]);
-    if (argc > base + 2) {
+    if (argc > base + 1 && JS_IsNumber(ctx, argv[base + 1])) JS_ToInt32(ctx, &x, argv[base + 1]);
+    if (argc > base + 2 && JS_IsNumber(ctx, argv[base + 2])) JS_ToInt32(ctx, &y, argv[base + 2]);
+    if (argc > base + 3) {
         if (JS_IsBool(argv[base + 3])) center = JS_ToBool(ctx, argv[base + 3]);
         else if (JS_IsNumber(ctx, argv[base + 3])) JS_ToInt32(ctx, &center, argv[base + 3]);
     }
@@ -599,13 +599,13 @@ JSValue native_drawGif(JSContext *ctx, JSValue *this_val, int argc, JSValue *arg
 
     int x = 0, y = 0, center = 0, playDurationMs = 0;
     int base = file.paramOffset;
-    if (argc > base && JS_IsNumber(ctx, argv[base])) JS_ToInt32(ctx, &x, argv[base]);
-    if (argc > base + 1 && JS_IsNumber(ctx, argv[base + 1])) JS_ToInt32(ctx, &y, argv[base + 1]);
-    if (argc > base + 2) {
-        if (JS_IsBool(argv[base + 2])) center = JS_ToBool(ctx, argv[base + 2]);
-        else if (JS_IsNumber(ctx, argv[base + 2])) JS_ToInt32(ctx, &center, argv[base + 2]);
+    if (argc > base + 1 && JS_IsNumber(ctx, argv[base + 1])) JS_ToInt32(ctx, &x, argv[base + 1]);
+    if (argc > base + 2 && JS_IsNumber(ctx, argv[base + 2])) JS_ToInt32(ctx, &y, argv[base + 2]);
+    if (argc > base + 3) {
+        if (JS_IsBool(argv[base + 3])) center = JS_ToBool(ctx, argv[base + 3]);
+        else if (JS_IsNumber(ctx, argv[base + 3])) JS_ToInt32(ctx, &center, argv[base + 3]);
     }
-    if (argc > base + 3 && JS_IsNumber(ctx, argv[base + 3])) JS_ToInt32(ctx, &playDurationMs, argv[base + 3]);
+    if (argc > base + 4 && JS_IsNumber(ctx, argv[base + 4])) JS_ToInt32(ctx, &playDurationMs, argv[base + 4]);
 
     showGif(file.fs, file.path.c_str(), x, y, center != 0, playDurationMs);
 #endif
@@ -650,7 +650,8 @@ JSValue native_gifPlayFrame(JSContext *ctx, JSValue *this_val, int argc, JSValue
 
 JSValue native_gifDimensions(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
 #if !defined(LITE_VERSION)
-    if (!this_val || !JS_IsObject(ctx, *this_val)) return JS_NewInt32(ctx, 0);
+    if (!this_val || !JS_IsObject(ctx, *this_val) || JS_GetClassID(ctx, *this_val) != JS_CLASS_GIF)
+        return JS_NewInt32(ctx, 0);
     GifData *opaque = (GifData *)JS_GetOpaque(ctx, *this_val);
     if (!opaque) return JS_ThrowInternalError(ctx, "Invalid GIF object");
     Gif *gif = (Gif *)opaque->gif;
@@ -669,7 +670,7 @@ JSValue native_gifDimensions(JSContext *ctx, JSValue *this_val, int argc, JSValu
 JSValue native_gifReset(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     uint8_t result = 0;
 #if !defined(LITE_VERSION)
-    if (this_val && JS_IsObject(ctx, *this_val)) {
+    if (this_val && JS_IsObject(ctx, *this_val) && JS_GetClassID(ctx, *this_val) == JS_CLASS_GIF) {
         GifData *opaque = (GifData *)JS_GetOpaque(ctx, *this_val);
         if (!opaque) return JS_ThrowInternalError(ctx, "Invalid GIF object");
         Gif *gif = (Gif *)opaque->gif;
@@ -722,6 +723,7 @@ JSValue native_gifOpen(JSContext *ctx, JSValue *this_val, int argc, JSValue *arg
 
         return obj;
     }
+    delete gif;
 #endif
     return JS_ThrowTypeError(ctx, "Failed to open GIF file");
 }
@@ -769,9 +771,24 @@ JSValue native_createSprite(JSContext *ctx, JSValue *this_val, int argc, JSValue
     int16_t height = tft.height();
     uint8_t colorDepth = 16;
     uint8_t frames = 1;
-    if (argc > 0 && JS_IsNumber(ctx, argv[0])) JS_ToInt32(ctx, (int *)&width, argv[0]);
-    if (argc > 1 && JS_IsNumber(ctx, argv[1])) JS_ToInt32(ctx, (int *)&height, argv[1]);
-    if (argc > 2 && JS_IsNumber(ctx, argv[2])) JS_ToInt32(ctx, (int *)&colorDepth, argv[2]);
+    {
+        int t;
+        if (argc > 0 && JS_IsNumber(ctx, argv[0])) {
+            t = width;
+            JS_ToInt32(ctx, &t, argv[0]);
+            width = (int16_t)(t < 1 ? 1 : t > 4096 ? 4096 : t);
+        }
+        if (argc > 1 && JS_IsNumber(ctx, argv[1])) {
+            t = height;
+            JS_ToInt32(ctx, &t, argv[1]);
+            height = (int16_t)(t < 1 ? 1 : t > 4096 ? 4096 : t);
+        }
+        if (argc > 2 && JS_IsNumber(ctx, argv[2])) {
+            t = colorDepth;
+            JS_ToInt32(ctx, &t, argv[2]);
+            colorDepth = (uint8_t)((t == 1 || t == 4 || t == 8 || t == 16) ? t : 16);
+        }
+    }
 
     d->sprite = new tft_sprite(static_cast<tft_display *>(&tft));
     if (!d->sprite) {

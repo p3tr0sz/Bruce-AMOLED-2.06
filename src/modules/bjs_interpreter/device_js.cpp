@@ -44,7 +44,7 @@ JSValue native_getBatteryDetailed(JSContext *ctx, JSValue *this_val, int argc, J
         JS_SetPropertyStr(ctx, obj, "voltage_raw", JS_NewInt32(ctx, gi.volt_raw_mv));
         JS_SetPropertyStr(ctx, obj, "current_instant", JS_NewInt32(ctx, gi.curr_instant_ma));
         JS_SetPropertyStr(ctx, obj, "current_average", JS_NewInt32(ctx, gi.curr_average_ma));
-        JS_SetPropertyStr(ctx, obj, "current_raw", JS_NewInt32(ctx, gi.volt_raw_mv));
+        JS_SetPropertyStr(ctx, obj, "current_raw", JS_NewInt32(ctx, gi.curr_raw_ma));
     }
     return obj;
 }

@@ -19,6 +19,7 @@ JSValue js_load(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     size_t script_len = 0;
     char *script = readBigFile(fileParams.fs, fileParams.path, false, &script_len);
 
+    if (!script) return JS_ThrowReferenceError(ctx, "load: cannot read file");
     JSValue ret = JS_Eval(ctx, (const char *)script, script_len, filename, 0);
     free(script);
     return ret;
@@ -330,9 +331,15 @@ JSValue native_now(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
 JSValue native_delay(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     if (interpreter_state < 0) { return JS_ThrowInternalError(ctx, "Script exited"); }
     if (argc > 0 && JS_IsNumber(ctx, argv[0])) {
-        int ms;
+        int ms = 0;
         JS_ToInt32(ctx, &ms, argv[0]);
-        vTaskDelay(pdMS_TO_TICKS(ms));
+        // sleep in slices so a script exit request (Esc / js exit) can interrupt long delays
+        if (ms < 0) ms = 0;
+        while (ms > 0 && interpreter_state >= 0) {
+            int slice = ms > 100 ? 100 : ms;
+            vTaskDelay(pdMS_TO_TICKS(slice));
+            ms -= slice;
+        }
     }
     if (interpreter_state < 0) { return JS_ThrowInternalError(ctx, "Script exited"); }
     return JS_UNDEFINED;
