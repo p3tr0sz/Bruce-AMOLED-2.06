@@ -835,6 +835,7 @@ int loopOptions(
             // update the hovered
             for (auto &opt : options) opt.hovered = false;
             options[index].hovered = true;
+            publishOptionsSnapshot(options, index, menuType, subText);
 
             bool renderedByLambda = false;
             if (options[index].hover)

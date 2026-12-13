@@ -2,6 +2,8 @@
 #define __UTILS_H__
 #include <Arduino.h>
 #include <Wire.h>
+#include <globals.h>
+#include <vector>
 void backToMenu();
 void addOptionToMainMenu();
 int getBattery() __attribute__((weak));
@@ -13,6 +15,17 @@ void updateTimeStr(struct tm timeInfo);
 void showDeviceInfo();
 String formatTimeDecimal(uint32_t totalMillis);
 String getOptionsJSON();
+
+// Copy of the menu the main task is showing, for other tasks (serial CLI, web) to read.
+// They must not touch the global `options` vector: the main task rewrites it freely.
+struct OptionsSnapshot {
+    String menuLabel;
+    uint8_t menuType = 0;
+    int active = 0;
+    std::vector<String> labels;
+};
+void publishOptionsSnapshot(const std::vector<Option> &opts, int active, uint8_t menuType, const char *label);
+bool copyOptionsSnapshot(OptionsSnapshot &out);
 void touchHeatMap(struct BruceTouchPoint t);
 void i2c_bulk_write(TwoWire *wire, uint8_t addr, const uint8_t *bulk_data);
 void printMemoryUsage(const char *msg = "");

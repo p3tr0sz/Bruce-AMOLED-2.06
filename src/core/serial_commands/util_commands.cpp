@@ -231,13 +231,13 @@ uint32_t helpCallback(cmd *c) {
 }
 
 void optionsList() {
-    int i = 0;
-    Serial.println("\nActual Menu: " + menuOptionLabel);
+    OptionsSnapshot snap;
+    copyOptionsSnapshot(snap);
+    Serial.println("\nActual Menu: " + snap.menuLabel);
     Serial.println("Options available: ");
-    for (auto opt : options) {
-        String txt = (opt.hovered ? ">" : " ") + String(i) + " - " + opt.label;
+    for (size_t i = 0; i < snap.labels.size(); i++) {
+        String txt = (static_cast<int>(i) == snap.active ? ">" : " ") + String(i) + " - " + snap.labels[i];
         Serial.println(txt);
-        i++;
     }
 }
 
@@ -313,15 +313,15 @@ uint32_t optionsCallback(cmd *c) {
     // int opt = arg.getValue().startsWith("-") ? -1 : arg.getValue().toInt();
     int opt = arg.getValue().toInt();
 
-    if (opt >= 0 && opt < options.size()) {
+    OptionsSnapshot snap;
+    copyOptionsSnapshot(snap);
+    if (opt >= 0 && opt < (int)snap.labels.size()) {
         // wakeUpScreen(); // Do not wakeup screen if it is dimmed and using Remote control
         forceMenuOption = opt;
-        serialDevice->printf(
-            "Selected option %d: %s\n", forceMenuOption, options[forceMenuOption].label.c_str()
-        );
+        serialDevice->printf("Selected option %d: %s\n", opt, snap.labels[opt].c_str());
         vTaskDelay(30 / portTICK_PERIOD_MS);
         optionsList();
-    } else if (options.size() > 0) {
+    } else if (snap.labels.size() > 0) {
         optionsList();
     } else serialDevice->println("No options Available");
     return true;

@@ -273,23 +273,66 @@ void touchHeatMap(struct BruceTouchPoint t) {
 
 #endif
 
+static SemaphoreHandle_t optionsSnapshotLock() {
+    static SemaphoreHandle_t m = xSemaphoreCreateMutex();
+    return m;
+}
+static OptionsSnapshot s_optionsSnapshot;
+
+void publishOptionsSnapshot(const std::vector<Option> &opts, int active, uint8_t menuType, const char *label) {
+    SemaphoreHandle_t m = optionsSnapshotLock();
+    if (!m) return;
+    // Build outside the lock, swap inside: the lock is never held across allocations
+    OptionsSnapshot snap;
+    snap.menuType = menuType;
+    snap.active = active;
+    snap.menuLabel = label ? label : "";
+    snap.labels.reserve(opts.size());
+    for (const auto &o : opts) snap.labels.push_back(o.label);
+    xSemaphoreTake(m, portMAX_DELAY);
+    std::swap(s_optionsSnapshot, snap);
+    xSemaphoreGive(m);
+}
+
+bool copyOptionsSnapshot(OptionsSnapshot &out) {
+    SemaphoreHandle_t m = optionsSnapshotLock();
+    if (!m) return false;
+    xSemaphoreTake(m, portMAX_DELAY);
+    out = s_optionsSnapshot;
+    xSemaphoreGive(m);
+    return true;
+}
+
+static String jsonEscape(const String &in) {
+    String out;
+    out.reserve(in.length() + 4);
+    for (size_t i = 0; i < in.length(); i++) {
+        char ch = in[i];
+        if (ch == '"' || ch == '\\') {
+            out += '\\';
+            out += ch;
+        } else if ((uint8_t)ch < 0x20) {
+            out += ' ';
+        } else out += ch;
+    }
+    return out;
+}
+
 String getOptionsJSON() {
+    OptionsSnapshot snap;
+    copyOptionsSnapshot(snap);
     String menutype = "regular_menu";
-    if (menuOptionType == 0) menutype = "main_menu";
-    else if (menuOptionType == 1) menutype = "sub_menu";
+    if (snap.menuType == 0) menutype = "main_menu";
+    else if (snap.menuType == 1) menutype = "sub_menu";
 
     String response = "{\"width\":" + String(tftWidth) + ", \"height\":" + String(tftHeight) +
-                      ",\"menu\":\"" + menutype + "\",\"menu_title\":\"" + menuOptionLabel +
+                      ",\"menu\":\"" + menutype + "\",\"menu_title\":\"" + jsonEscape(snap.menuLabel) +
                       "\", \"options\":[";
-    int i = 0;
-    int sel = 0;
-    for (auto opt : options) {
-        response += "{\"n\":" + String(i) + ",\"label\":\"" + opt.label + "\"}";
-        if (opt.hovered) sel = i;
-        i++;
-        if (i < options.size()) response += ",";
+    for (size_t i = 0; i < snap.labels.size(); i++) {
+        response += "{\"n\":" + String(i) + ",\"label\":\"" + jsonEscape(snap.labels[i]) + "\"}";
+        if (i + 1 < snap.labels.size()) response += ",";
     }
-    response += "], \"active\":" + String(sel) + "}";
+    response += "], \"active\":" + String(snap.active) + "}";
     return response;
 }
 
