@@ -41,61 +41,42 @@ typedef struct {
     JSTimer timers[MAX_TIMERS];
 } JSTimerContextState;
 
-static const char *kTimersStateProp = "__bruce_timers_state";
+// The timer table is owned natively (one interpreter at a time) and not reachable from script.
+// It used to hang off a global property, so a script could drop it and let the GC free it
+// while run_timers was still iterating.
+static JSTimerContextState *s_timerState = NULL;
+static JSContext *s_timerCtx = NULL;
 
 static JSTimerContextState *get_timer_state(JSContext *ctx, bool create) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue holder = JS_GetPropertyStr(ctx, global, kTimersStateProp);
-
-    if (JS_IsObject(ctx, holder)) {
-        void *opaque = JS_GetOpaque(ctx, holder);
-        if (opaque) return (JSTimerContextState *)opaque;
-    }
-
+    if (s_timerState && s_timerCtx == ctx) return s_timerState;
     if (!create) return NULL;
-
     JSTimerContextState *state = (JSTimerContextState *)calloc(1, sizeof(JSTimerContextState));
     if (!state) return NULL;
-
-    if (!JS_IsObject(ctx, holder)) { holder = JS_NewObjectClassUser(ctx, JS_CLASS_TIMERS_STATE); }
-    JS_SetOpaque(ctx, holder, state);
-    JS_SetPropertyStr(ctx, global, kTimersStateProp, holder);
+    s_timerState = state;
+    s_timerCtx = ctx;
     return state;
 }
 
+// Kept for the TimersState class registered in the stdlib: the state is not owned by the object.
 void native_timers_state_finalizer(JSContext *ctx, void *opaque) {
-    JSTimerContextState *state = (JSTimerContextState *)opaque;
-    if (!state) return;
-    for (int i = 0; i < MAX_TIMERS; i++) {
-        if (state->timers[i].allocated) {
-            JS_DeleteGCRef(ctx, &state->timers[i].func);
-            state->timers[i].allocated = false;
-        }
-    }
-    free(state);
+    (void)ctx;
+    (void)opaque;
 }
 
 void js_timers_init(JSContext *ctx) { (void)get_timer_state(ctx, true); }
 
 void js_timers_deinit(JSContext *ctx) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue holder = JS_GetPropertyStr(ctx, global, kTimersStateProp);
-    if (!JS_IsObject(ctx, holder)) return;
-
-    JSTimerContextState *state = (JSTimerContextState *)JS_GetOpaque(ctx, holder);
+    JSTimerContextState *state = get_timer_state(ctx, false);
     if (!state) return;
-
     for (int i = 0; i < MAX_TIMERS; i++) {
         if (state->timers[i].allocated) {
             JS_DeleteGCRef(ctx, &state->timers[i].func);
             state->timers[i].allocated = false;
         }
     }
-
-    JS_SetOpaque(ctx, holder, NULL);
+    s_timerState = NULL;
+    s_timerCtx = NULL;
     free(state);
-
-    JS_SetPropertyStr(ctx, global, kTimersStateProp, JS_UNDEFINED);
 }
 
 int js_add_main_timer(JSContext *ctx, JSValue func) {
