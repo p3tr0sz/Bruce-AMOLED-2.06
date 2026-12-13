@@ -464,19 +464,32 @@ void BruceConfig::saveFile() {
     FS *fs = &LittleFS;
     JsonDocument jsonDoc = toJson();
 
-    // Open file for writing
-    File file = fs->open(filepath, FILE_WRITE);
+    // Write to a temp file and rename over the real one: a power cut mid-write then
+    // leaves the previous config intact instead of a truncated file.
+    const String tmpPath = String(filepath) + ".tmp";
+    File file = fs->open(tmpPath, FILE_WRITE);
     if (!file) {
         log_e("Failed to open config file");
-        file.close();
         return;
-    };
+    }
 
-    // Serialize JSON to file
-    if (serializeJsonPretty(jsonDoc, file) < 5) log_e("Failed to write config file");
-    else log_i("config file written successfully");
-
+    size_t written = serializeJsonPretty(jsonDoc, file);
     file.close();
+    if (written < 5) {
+        log_e("Failed to write config file");
+        fs->remove(tmpPath);
+        return;
+    }
+    // littlefs rename replaces an existing target atomically; remove first only if it did not
+    if (!fs->rename(tmpPath, filepath)) {
+        fs->remove(filepath);
+        if (!fs->rename(tmpPath, filepath)) {
+            log_e("Failed to replace config file");
+            fs->remove(tmpPath);
+            return;
+        }
+    }
+    log_i("config file written successfully");
 
     if (setupSdCard()) copyToFs(LittleFS, SD, filepath, false);
 }
