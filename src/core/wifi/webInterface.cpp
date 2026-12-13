@@ -245,15 +245,24 @@ void handleUpload(
     AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final
 ) {
     if (checkUserWebAuth(request)) {
-        if (uploadFolder == "/") uploadFolder = "";
         if (!index) {
+            // Target comes from this request's own folder/fs fields (a shared global could be
+            // changed by another client listing a different folder mid-upload); the globals set
+            // by listFiles() remain the fallback for clients that do not send them.
+            String folder = request->hasArg("folder") ? request->arg("folder") : uploadFolder;
+            FS *targetFs = &_webFS;
+            if (request->hasArg("fs")) targetFs = request->arg("fs") == "SD" ? (FS *)&SD : (FS *)&LittleFS;
+            if (folder == "/") folder = "";
+            if (folder.indexOf("..") >= 0 || filename.indexOf("..") >= 0) {
+                if (!request->_tempObject) request->_tempObject = malloc(1);
+                return;
+            }
             if (request->hasArg("password")) filename = filename + ".enc";
-            // Serial.println("File: " + uploadFolder + "/" + filename);
             String relativePath = filename;
-            String fullPath = uploadFolder + "/" + relativePath;
+            String fullPath = folder + "/" + relativePath;
             String dirPath = fullPath.substring(0, fullPath.lastIndexOf("/"));
-            if (dirPath.length() > 0) { createDirRecursive(dirPath, _webFS); }
-            request->_tempFile = _webFS.open(uploadFolder + "/" + filename, "w");
+            if (dirPath.length() > 0) { createDirRecursive(dirPath, *targetFs); }
+            request->_tempFile = targetFs->open(folder + "/" + filename, "w");
             if (!request->_tempFile) {
                 // mark the request as failed (freed by the request destructor)
                 if (!request->_tempObject) request->_tempObject = malloc(1);

@@ -251,9 +251,11 @@ async function uploadFile() {
     let fd = new FormData();
     let filename = file.webkitRelativePath || file.name;
     let fileId = stringToId(filename);
-    fd.append("file", file, filename);
+    // folder and fs go first: the server reads them while handling the file part, and a
+    // multipart body is parsed in order
     fd.append("folder", currentPath);
     fd.append("fs", currentDrive);
+    fd.append("file", file, filename);
 
     let realUrl = `/upload`;
     if (IS_DEV) realUrl = "/bruce" + realUrl;
