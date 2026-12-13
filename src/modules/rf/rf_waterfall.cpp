@@ -31,7 +31,8 @@ select:
 
     tft.fillScreen(0x0);
 
-    if (option == 4) {
+    if (option == 4 || option == 0) { // "Main Menu" or Esc: release the radio
+        deinitRfModule();
         return;
     } else if (option == 3) {
         rf_waterfall_run();

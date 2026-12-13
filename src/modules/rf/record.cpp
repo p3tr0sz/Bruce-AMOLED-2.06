@@ -236,7 +236,10 @@ void rf_raw_record_create(RawRecording &recorded, bool &returnToMenu) {
     } else status.frequency = bruceConfigPins.rfFreq;
 
     // Something went wrong with scan, probably it was cancelled
-    if (status.frequency < 300) return;
+    if (status.frequency < 300) {
+        deinitRfModule();
+        return;
+    }
     recorded.frequency = status.frequency;
     setMHZ(status.frequency);
 
@@ -299,7 +302,10 @@ void rf_raw_record_create(RawRecording &recorded, bool &returnToMenu) {
 
     rmt_channel_handle_t rx_ch = NULL;
     rx_ch = setup_rf_rx();
-    if (rx_ch == NULL) return;
+    if (rx_ch == NULL) {
+        deinitRfModule();
+        return;
+    }
     ESP_LOGI("RMT_SPECTRUM", "register RX done callback");
     QueueHandle_t receive_queue = xQueueCreate(1, sizeof(rmt_rx_done_event_data_t));
     assert(receive_queue);

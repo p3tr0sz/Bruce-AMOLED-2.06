@@ -104,7 +104,10 @@ void rf_spectrum() {
 
     rmt_channel_handle_t rx_ch = NULL;
     rx_ch = setup_rf_rx();
-    if (rx_ch == NULL) return;
+    if (rx_ch == NULL) {
+        deinitRfModule();
+        return;
+    }
     ESP_LOGI("RMT_SPECTRUM", "register RX done callback");
     QueueHandle_t receive_queue = xQueueCreate(1, sizeof(rmt_rx_done_event_data_t));
     assert(receive_queue);
@@ -303,6 +306,7 @@ PRINT:
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     rx.end();
+    deinitRfModule();
     returnToMenu = true;
 }
 
