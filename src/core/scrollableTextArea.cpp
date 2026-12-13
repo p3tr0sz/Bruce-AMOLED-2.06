@@ -3,7 +3,7 @@
 ScrollableTextArea::ScrollableTextArea(const String &title)
     : firstVisibleLine{0}, _redraw{true}, _title(title), _fontSize(FP), _startX(BORDER_PAD_X),
       _startY(BORDER_PAD_Y), _width(tftWidth - 2 * BORDER_PAD_X),
-      _height(tftHeight - BORDER_OFFSET_BOTTOM - BORDER_PAD_X - BORDER_PAD_Y) {
+      _height(tftHeight - BORDER_OFFSET_BOTTOM - BORDER_PAD_X - BORDER_PAD_Y), _indentWrappedLines(false) {
     drawMainBorder();
 
     if (!_title.isEmpty()) {
@@ -57,16 +57,13 @@ void ScrollableTextArea::scrollDown() {
 void ScrollableTextArea::scrollToLine(size_t lineNumber) {
     if (linesBuffer.empty()) return; // Ensure there's content to scroll
 
-    if (lineNumber > linesBuffer.size() - _maxVisibleLines) {
-        firstVisibleLine =
-            (linesBuffer.size() > _maxVisibleLines) ? linesBuffer.size() - _maxVisibleLines : 0;
-    } else {
-        firstVisibleLine = lineNumber;
-    }
+    size_t maxFirst = (linesBuffer.size() > _maxVisibleLines) ? linesBuffer.size() - _maxVisibleLines : 0;
+    firstVisibleLine = (lineNumber > maxFirst) ? maxFirst : lineNumber;
 }
 
 String ScrollableTextArea::getLine(size_t lineNumber) {
-    return linesBuffer[(lineNumber >= linesBuffer.size()) ? linesBuffer.size() : lineNumber];
+    if (lineNumber >= linesBuffer.size()) return String();
+    return linesBuffer[lineNumber];
 }
 
 size_t ScrollableTextArea::getMaxLines() { return linesBuffer.size(); }
@@ -162,6 +159,7 @@ void ScrollableTextArea::addLine(const String &text) {
     // Automatically split into multiple lines
     while (start < text.length()) {
         size_t len = _maxCharactersPerLine;
+        if (len < 2) len = 2;
 
         if (!firstLine && _indentWrappedLines) {
             buff = " " + text.substring(start, start + len - 1); // Reduce length for space

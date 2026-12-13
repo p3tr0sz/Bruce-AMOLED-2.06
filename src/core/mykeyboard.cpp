@@ -1254,7 +1254,7 @@ String generalKeyboard(
                 if (current_text.length() < max_size && !KeyStroke.enter && !KeyStroke.del) {
                     current_text += keyStr;
                     if (current_text.length() != (max_FM_size + 1) &&
-                        current_text.length() != (max_FM_size + 1))
+                        current_text.length() != (max_FP_size + 1))
                         tft.print(mask_input && !show_password ? repeatString(keyStr.length(), "*") : keyStr);
                     cursor_x = tft.getCursorX();
                     cursor_y = tft.getCursorY();
@@ -1508,7 +1508,7 @@ void goToDeepSleep() {
 #if SOC_PM_SUPPORT_EXT0_WAKEUP
     esp_sleep_enable_ext0_wakeup((gpio_num_t)DEEPSLEEP_WAKEUP_PIN, DEEPSLEEP_PIN_ACT);
 #elif SOC_PM_SUPPORT_EXT1_WAKEUP
-    esp_sleep_enable_ext1_wakeup((gpio_num_t)DEEPSLEEP_WAKEUP_PIN, ESP_EXT1_WAKEUP_ANY_LOW);
+    esp_sleep_enable_ext1_wakeup(1ULL << DEEPSLEEP_WAKEUP_PIN, ESP_EXT1_WAKEUP_ANY_LOW);
 #endif
     esp_deep_sleep_start();
 #else

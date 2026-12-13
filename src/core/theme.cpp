@@ -88,14 +88,14 @@ bool BruceTheme::openThemeFile(FS *fs, String filepath, bool overwriteConfigSett
         uint16_t _secColor = bruceConfig.secColor;
         uint16_t _bgColor = bruceConfig.bgColor;
 
-        if (!_th["priColor"].isNull()) { _priColor = strtoul(_th["priColor"], nullptr, 16); }
-        if (!_th["secColor"].isNull()) { _secColor = strtoul(_th["secColor"], nullptr, 16); }
-        if (!_th["bgColor"].isNull()) { _bgColor = strtoul(_th["bgColor"], nullptr, 16); }
+        if (_th["priColor"].is<const char *>()) { _priColor = strtoul(_th["priColor"], nullptr, 16); }
+        if (_th["secColor"].is<const char *>()) { _secColor = strtoul(_th["secColor"], nullptr, 16); }
+        if (_th["bgColor"].is<const char *>()) { _bgColor = strtoul(_th["bgColor"], nullptr, 16); }
         _setUiColor(_priColor, &_secColor, &_bgColor);
 
 #ifdef HAS_RGB_LED
         if (!_th["ledBright"].isNull()) { bruceConfig.ledBright = _th["ledBright"].as<int>(); }
-        if (!_th["ledColor"].isNull()) { bruceConfig.ledColor = strtoul(_th["ledColor"], nullptr, 16); }
+        if (_th["ledColor"].is<const char *>()) { bruceConfig.ledColor = strtoul(_th["ledColor"], nullptr, 16); }
         if (!_th["ledEffect"].isNull()) { bruceConfig.ledEffect = _th["ledEffect"].as<int>(); }
         if (!_th["ledEffectSpeed"].isNull()) { bruceConfig.ledEffectSpeed = _th["ledEffectSpeed"].as<int>(); }
         if (!_th["ledEffectDirection"].isNull()) {

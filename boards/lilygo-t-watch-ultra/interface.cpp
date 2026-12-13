@@ -314,7 +314,7 @@ void InputHandler(void) {
             keyDownMs = now | 1;
         }
         if (released) keyDownMs = 0;
-        if (keyDownMs && now - keyDownMs >= 3000) {
+        if (keyDownMs && !pressed && now - keyDownMs >= 3000) {
             keyDownMs = 0;
             requestPowerMenu();
         }
@@ -326,6 +326,7 @@ void InputHandler(void) {
 ** Turns the device off (PMU shutdown; BOOT wakes it back up)
 **********************************************************************/
 void powerOff() {
+    SysI2CGuard bus;
     const uint8_t expands[] = {EXPANDS_DRV_EN, EXPANDS_DISP_EN};
     for (auto pin : expands) {
         xio.digitalWrite(pin, LOW);

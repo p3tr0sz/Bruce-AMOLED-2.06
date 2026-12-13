@@ -317,12 +317,16 @@ std::vector<String> wrapText(const String &text, int maxCharsPerLine) {
                 break;
             }
         }
+        bool forced = false;
         if (splitPos <= 0) {
             // No word boundary found, force split at max
             splitPos = maxCharsPerLine;
+            forced = true;
         }
-        lines.push_back(remaining.substring(0, splitPos));
-        remaining = remaining.substring(splitPos + 1);
+        bool isSpace = !forced && remaining[splitPos] == ' ';
+        int cut = isSpace ? splitPos : (forced ? splitPos : splitPos + 1);
+        lines.push_back(remaining.substring(0, cut));
+        remaining = remaining.substring(isSpace ? splitPos + 1 : cut);
     }
     return lines;
 }
@@ -1271,7 +1275,8 @@ int loopOptions(
 void progressHandler(int progress, size_t total, const String &message) {
     int barHeight = LH * FP + 5;
     int barY = tftHeight - barHeight - BORDER_PAD_Y;
-    int barWidth = map(progress, 0, total, 0, tftWidth - 4 * BORDER_PAD_X);
+    int barWidth =
+        total ? (int)((int64_t)progress * (tftWidth - 4 * BORDER_PAD_X) / (int64_t)total) : 0;
     if (barWidth < 3) {
         tft.fillRect(
             BORDER_OFFSET_FROM_SCREEN_EDGE + 1,
@@ -2805,11 +2810,22 @@ bool drawBmp(FS &fs, const String &filename, int x, int y, bool center) {
             bmpFS.seek(seekOffset);
 
             uint16_t padding = (4 - ((w * 3) & 3)) & 3;
-            uint8_t lineBuffer[w * 3 + padding];
+            if (w == 0 || w > tft.width()) {
+                tft.setSwapBytes(oldSwapBytes);
+                bmpFS.close();
+                return false;
+            }
+            const size_t lineBufSize = w * 3 + padding;
+            uint8_t *lineBuffer = (uint8_t *)malloc(lineBufSize);
+            if (!lineBuffer) {
+                tft.setSwapBytes(oldSwapBytes);
+                bmpFS.close();
+                return false;
+            }
 
             for (row = 0; row < h; row++) {
 
-                bmpFS.read(lineBuffer, sizeof(lineBuffer));
+                if (bmpFS.read(lineBuffer, lineBufSize) != lineBufSize) break;
                 uint8_t *bptr = lineBuffer;
                 uint16_t *tptr = (uint16_t *)lineBuffer;
                 // Convert 24 to 16-bit colours
@@ -2827,6 +2843,7 @@ bool drawBmp(FS &fs, const String &filename, int x, int y, bool center) {
                 ); // shared TFT_Spi devices struggle to work, need call a line first sometimes
                 tft.pushImage(x, y--, w, 1, (uint16_t *)lineBuffer);
             }
+            free(lineBuffer);
             tft.setSwapBytes(oldSwapBytes);
             Serial.print("BMP Loaded in ");
             Serial.print(millis() - startTime);

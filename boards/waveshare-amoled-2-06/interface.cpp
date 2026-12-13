@@ -257,7 +257,7 @@ void InputHandler(void) {
             keyDownMs = pmuTm | 1;
         }
         if (released) keyDownMs = 0;
-        if (keyDownMs && pmuTm - keyDownMs >= 3000) {
+        if (keyDownMs && !pressed && pmuTm - keyDownMs >= 3000) {
             keyDownMs = 0;
             requestPowerMenu();
         }

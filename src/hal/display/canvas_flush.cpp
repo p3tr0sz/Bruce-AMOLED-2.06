@@ -49,6 +49,7 @@ static void flushTask(void *) {
     // panel has the cleared row while the hash says it is up to date, for good.
     static uint16_t *staged = nullptr;
     static size_t stagedPixels = 0;
+    static size_t stagedTriedPixels = 0; // size last attempted, so a failed alloc is not retried every frame
     bool first = true;
     int phase = 0;
     unsigned long lastChange = millis();
@@ -88,9 +89,10 @@ static void flushTask(void *) {
 #if defined(CANVAS_FLUSH_PERF_LOG)
         const unsigned long t0 = micros();
 #endif
-        if (stagedPixels != (size_t)w * h) {
+        if (stagedPixels != (size_t)w * h && stagedTriedPixels != (size_t)w * h) {
             free(staged);
             staged = static_cast<uint16_t *>(ps_malloc((size_t)w * h * sizeof(uint16_t)));
+            stagedTriedPixels = (size_t)w * h;
             stagedPixels = staged ? (size_t)w * h : 0;
             first = true;
         }

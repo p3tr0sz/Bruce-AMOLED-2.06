@@ -1979,13 +1979,20 @@ void installAppStoreJS() {
         return;
     }
 
+    String appBody = http.getString();
+    int expectedLen = http.getSize();
+    http.end();
+    if (appBody.length() == 0 || (expectedLen > 0 && (int)appBody.length() != expectedLen)) {
+        displayWarning("App Store download incomplete", true);
+        return;
+    }
+
     File file = fs->open("/BruceJS/Tools/App Store.bin", FILE_WRITE);
     if (!file) {
         displayWarning("Failed to save App Store", true);
         return;
     }
-    file.print(http.getString());
-    http.end();
+    file.print(appBody);
     file.close();
 
     // Check for old App Store.js and delete if found

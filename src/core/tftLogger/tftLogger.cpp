@@ -92,6 +92,7 @@ void tft_logger::asyncSerialTaskFunc(void *pv) {
                     continue;
                 }
                 uint8_t imageSlot = entry[12];
+                if (imageSlot >= MAX_LOG_IMAGES) imageSlot = 0;
                 const char *imgPath = logger->images[imageSlot];
                 size_t baseLen = 12; // AA SS FN XX XX YY YY Ce Ce Ms Ms FS
                 size_t imgLen = strlen(imgPath);
@@ -173,6 +174,7 @@ void tft_logger::getBinLog(uint8_t *outBuffer, size_t &outSize) {
             if (!images) continue;
             uint8_t imageSlot = entry[12]; // AA SS FN XX XX YY YY Ce Ce Ms Ms FS SLOT
                                            // 0  1  2  3  4  5  6  7  8  9  10 11 12
+            if (imageSlot >= MAX_LOG_IMAGES) imageSlot = 0;
             const char *imgPath = images[imageSlot];
             size_t baseLen = 12; // AA SS FN XX XX YY YY Ce Ce Ms Ms FS + PATH
             size_t imgLen = strlen(imgPath);
@@ -292,6 +294,11 @@ void tft_logger::imageToBin(uint8_t fs, String file, int x, int y, bool center, 
                 break;
             }
         }
+    }
+    if (imageSlot == 0xFF) { // table full: evict slot 0
+        strncpy(images[0], file.c_str(), sizeof(images[0]) - 1);
+        images[0][sizeof(images[0]) - 1] = 0;
+        imageSlot = 0;
     }
 
     // Use image path as identifier in log.data
