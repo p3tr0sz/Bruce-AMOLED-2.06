@@ -1070,7 +1070,7 @@ int loopOptions(
         if (EscPress && PrevPress) EscPress = false;
 #endif
         if (menuType != MENU_TYPE_MAIN && check(EscPress)) {
-            index = -1;
+            if (menuType != MENU_TYPE_MAIN) index = -1;
             break;
         }
 #if defined(HAS_WATCH_HOME)
@@ -1259,7 +1259,12 @@ int loopOptions(
         }
         // interpreter_start -> running the interpreter
         // interpreter -> loopOptions helper inside the Javascript
-        if (interpreter_state > 0 && !interpreter) { break; }
+        if (interpreter_state > 0 && !interpreter) {
+            // a script was started elsewhere (serial): leave as if cancelled so callers that rebuild
+            // the menu in a loop unwind to loop(), which is what sets the state the interpreter waits on
+            if (menuType != MENU_TYPE_MAIN) index = -1;
+            break;
+        }
     }
 
     RotaryNetSteps = 0; // reset rotary steps to avoid unexpected jumps in the next menu
