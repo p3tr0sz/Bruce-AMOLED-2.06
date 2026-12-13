@@ -168,7 +168,28 @@ String listFiles(FS &fs, const String &folder) {
 ** used by server->on functions to discern whether a user has the correct
 ** httpapitoken OR is authenticated by username and password
 **********************************************************************/
+// Reject requests another site triggered in the user's browser (CSRF): browsers label them
+// with Sec-Fetch-Site and/or an Origin that differs from the Host they reached.
+static bool isCrossSiteRequest(AsyncWebServerRequest *request) {
+    if (request->hasHeader("Sec-Fetch-Site")) {
+        String site = request->getHeader("Sec-Fetch-Site")->value();
+        if (site != "same-origin" && site != "none") return true;
+    }
+    if (request->hasHeader("Origin") && request->hasHeader("Host")) {
+        String origin = request->getHeader("Origin")->value();
+        String host = request->getHeader("Host")->value();
+        int schemeEnd = origin.indexOf("://");
+        String originHost = schemeEnd >= 0 ? origin.substring(schemeEnd + 3) : origin;
+        if (originHost != host) return true;
+    }
+    return false;
+}
+
 bool checkUserWebAuth(AsyncWebServerRequest *request, bool onFailureReturnLoginPage = false) {
+    if (isCrossSiteRequest(request)) {
+        request->send(403, "text/plain", "Cross-site request refused");
+        return false;
+    }
     if (request->hasHeader("Cookie")) {
         const AsyncWebHeader *cookie = request->getHeader("Cookie");
         String c = cookie->value();
@@ -401,7 +422,6 @@ static bool startMdnsResponder() {
 **********************************************************************/
 void configureWebServer() {
     mdnsRunning = startMdnsResponder();
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
     server->onNotFound(notFound);
 
     // Index
