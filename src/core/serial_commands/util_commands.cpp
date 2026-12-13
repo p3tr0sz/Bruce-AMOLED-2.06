@@ -399,31 +399,46 @@ uint32_t loaderCallback(cmd *c) {
 
     } else if (arg == "open") {
         if (!appname.isEmpty()) {
-            // look for a matching name
+            // The app runs on the main task (it draws and reads input there); the serial
+            // task only checks the name and queues the request.
+            int menuIdx = -1;
             for (int i = 0; i < _totalItems; i++) {
                 if (appname.equalsIgnoreCase(_menuItems[i]->getName())) {
-                    // open the associated app
-                    _menuItems[i]->optionsMenu();
-                    return true;
+                    menuIdx = i;
+                    break;
                 }
             }
-// additional shortcuts
+            enum { ShortcutNone, ShortcutBadUsb, ShortcutWebUi, ShortcutLittleFs } shortcut = ShortcutNone;
 #if !defined(LITE_VERSION)
-            if (appname.equalsIgnoreCase("badusb")) {
-                ducky_setup(hid_usb, false);
-                return true;
-            } else
+            if (appname.equalsIgnoreCase("badusb")) shortcut = ShortcutBadUsb;
 #endif
-                if (appname.equalsIgnoreCase("webui")) {
-                loopOptionsWebUi();
-                return true;
-            } else if (appname.equalsIgnoreCase("littlefs")) {
-                loopSD(LittleFS);
-                return true;
+            if (appname.equalsIgnoreCase("webui")) shortcut = ShortcutWebUi;
+            else if (appname.equalsIgnoreCase("littlefs")) shortcut = ShortcutLittleFs;
+
+            if (menuIdx < 0 && shortcut == ShortcutNone) {
+                serialDevice->println("app not found: " + appname);
+                return false;
             }
-            // else no matching app name found
-            serialDevice->println("app not found: " + appname);
-            return false;
+            bool queued = postMainThreadAction([menuIdx, shortcut]() {
+                if (menuIdx >= 0) {
+                    std::vector<MenuItemInterface *> items = mainMenu.getItems();
+                    if (menuIdx < (int)items.size()) items[menuIdx]->optionsMenu();
+                    return;
+                }
+#if !defined(LITE_VERSION)
+                if (shortcut == ShortcutBadUsb) {
+                    ducky_setup(hid_usb, false);
+                    return;
+                }
+#endif
+                if (shortcut == ShortcutWebUi) loopOptionsWebUi();
+                else if (shortcut == ShortcutLittleFs) loopSD(LittleFS);
+            });
+            if (!queued) {
+                serialDevice->println("busy, try again");
+                return false;
+            }
+            return true;
         }
 
     } else {

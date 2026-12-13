@@ -273,6 +273,38 @@ void touchHeatMap(struct BruceTouchPoint t) {
 
 #endif
 
+static QueueHandle_t mainActionQueue() {
+    static QueueHandle_t q = xQueueCreate(4, sizeof(std::function<void()> *));
+    return q;
+}
+
+bool postMainThreadAction(std::function<void()> fn) {
+    QueueHandle_t q = mainActionQueue();
+    if (!q || !fn) return false;
+    auto *item = new (std::nothrow) std::function<void()>(std::move(fn));
+    if (!item) return false;
+    if (xQueueSend(q, &item, 0) != pdTRUE) {
+        delete item;
+        return false;
+    }
+    return true;
+}
+
+bool runMainThreadActions() {
+    QueueHandle_t q = mainActionQueue();
+    if (!q) return false;
+    bool ran = false;
+    std::function<void()> *item = nullptr;
+    while (xQueueReceive(q, &item, 0) == pdTRUE) {
+        if (item) {
+            (*item)();
+            delete item;
+            ran = true;
+        }
+    }
+    return ran;
+}
+
 static SemaphoreHandle_t optionsSnapshotLock() {
     static SemaphoreHandle_t m = xSemaphoreCreateMutex();
     return m;

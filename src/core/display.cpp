@@ -1214,6 +1214,12 @@ int loopOptions(
         // Allow a short grace period for the user to release the button first.
         static const unsigned long MENU_SELECT_IGNORE_MS = 600; // ms to ignore SEL after menu opens
 
+        // work another task asked the main task to do (e.g. `loader open` over serial)
+        if (runMainThreadActions()) {
+            redraw = true;
+            continue;
+        }
+
         if (forceMenuOption >= 0 || tapActivate ||
             (millis() - menuOpenTs > MENU_SELECT_IGNORE_MS && check(SelPress))) {
 #if defined(HAS_TOUCH_GESTURES)

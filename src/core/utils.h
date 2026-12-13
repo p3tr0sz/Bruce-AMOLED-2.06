@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <globals.h>
+#include <functional>
 #include <vector>
 void backToMenu();
 void addOptionToMainMenu();
@@ -15,6 +16,12 @@ void updateTimeStr(struct tm timeInfo);
 void showDeviceInfo();
 String formatTimeDecimal(uint32_t totalMillis);
 String getOptionsJSON();
+
+// Run UI work on the main task. Other tasks (serial CLI, web) must not start menus or draw:
+// they post an action here and the main loop / menu loop runs it. false when the queue is full.
+bool postMainThreadAction(std::function<void()> fn);
+// Called by the main task; runs queued actions and returns true if any ran.
+bool runMainThreadActions();
 
 // Copy of the menu the main task is showing, for other tasks (serial CLI, web) to read.
 // They must not touch the global `options` vector: the main task rewrites it freely.

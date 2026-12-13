@@ -600,6 +600,7 @@ void setup() {
  **********************************************************************/
 #if !defined(USE_DUMMY_TFT)
 void loop() {
+    runMainThreadActions();
 #if !defined(LITE_VERSION) && !defined(DISABLE_INTERPRETER)
     if (interpreter_state > 0) {
         vTaskDelay(pdMS_TO_TICKS(10));

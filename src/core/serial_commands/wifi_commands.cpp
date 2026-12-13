@@ -1,3 +1,4 @@
+#include "core/utils.h"
 #include "wifi_commands.h"
 #include "core/wifi/webInterface.h"
 #include "core/wifi/wifi_common.h" //to return MAC addr
@@ -60,7 +61,11 @@ uint32_t webuiCallback(cmd *c) {
 
     serialDevice->println(String("Starting Web UI ") + (!noAp ? "AP" : "STA"));
     serialDevice->println("Press ESC to quit");
-    startWebUi(!noAp); // MEMO: will quit when check(EscPress)
+    // runs the UI loop, so it belongs to the main task
+    if (!postMainThreadAction([noAp]() { startWebUi(!noAp); })) { // quits when check(EscPress)
+        serialDevice->println("busy, try again");
+        return false;
+    }
 
     return true;
 }
