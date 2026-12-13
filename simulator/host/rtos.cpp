@@ -97,7 +97,12 @@ void vTaskDelete(TaskHandle_t handle) {
 void vTaskDelay(TickType_t ticks) {
     checkpoint();
     if (ticks == 0) std::this_thread::yield();
-    else std::this_thread::sleep_for(std::chrono::milliseconds(ticks));
+    else {
+        // A cancellation point: vTaskDelete / vTaskSuspend wake the sleeper at once, as on hardware
+        SimTask *t = self();
+        std::unique_lock<std::mutex> lk(t->m);
+        t->cv.wait_for(lk, std::chrono::milliseconds(ticks), [&] { return t->deleted || t->suspended; });
+    }
     checkpoint();
 }
 
@@ -122,7 +127,9 @@ void vTaskSuspend(TaskHandle_t handle) {
     handle->suspended = true;
     // Wait until the task is really parked so the caller can touch shared
     // state. Bounded: a task blocked elsewhere must not hang the UI.
-    handle->cv.wait_for(lk, std::chrono::milliseconds(100), [&] { return handle->parked || handle->deleted; });
+    if (!handle->cv.wait_for(lk, std::chrono::milliseconds(100), [&] { return handle->parked || handle->deleted; }))
+        fprintf(stderr, "[sim] vTaskSuspend: task '%s' did not park within 100 ms (blocked elsewhere)\n",
+                handle->name.c_str());
 }
 
 void vTaskResume(TaskHandle_t handle) {
@@ -161,6 +168,10 @@ uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t ticks) {
     auto ready = [&] { return t->notify > 0 || t->deleted; };
     if (ticks == portMAX_DELAY) t->cv.wait(lk, ready);
     else t->cv.wait_for(lk, std::chrono::milliseconds(ticks), ready);
+    if (t->deleted) {
+        lk.unlock();
+        throw TaskExit(); // a deleted task must not keep spinning on its notification wait
+    }
     uint32_t v = t->notify;
     if (v) t->notify = clear ? 0 : v - 1;
     return v;
