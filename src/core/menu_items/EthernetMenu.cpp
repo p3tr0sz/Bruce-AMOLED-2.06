@@ -1,6 +1,7 @@
 #include "EthernetMenu.h"
 #if !defined(LITE_VERSION)
 #include "core/display.h"
+#include "core/mykeyboard.h"
 #include "core/settings.h"
 #include "core/utils.h"
 #include "modules/ethernet/ARPScanner.h"
@@ -16,7 +17,25 @@ void EthernetMenu::start_ethernet() {
         eth = nullptr;
         return;
     }
-    while (!eth->is_connected()) { delay(100); }
+    // wait for the link, but let the user leave (Esc) and do not hang forever
+    const unsigned long start = millis();
+    while (!eth->is_connected()) {
+        if (check(EscPress) || millis() - start > 20000) {
+            eth->stop();
+            delete eth;
+            eth = nullptr;
+            displayError("No Ethernet link");
+            return;
+        }
+        delay(100);
+    }
+}
+
+void EthernetMenu::stop_ethernet() {
+    if (!eth) return;
+    eth->stop();
+    delete eth;
+    eth = nullptr;
 }
 
 void EthernetMenu::optionsMenu() {
@@ -26,7 +45,7 @@ void EthernetMenu::optionsMenu() {
              start_ethernet();
              if (eth != nullptr) {
                  run_arp_scanner();
-                 eth->stop();
+                 stop_ethernet();
              } else {
                     displayError("W5500 not found");
              }
@@ -36,7 +55,7 @@ void EthernetMenu::optionsMenu() {
              start_ethernet();
              if (eth != nullptr) {
                  DHCPStarvation();
-                 eth->stop();
+                 stop_ethernet();
              } else {
                     displayError("W5500 not found");
              }
@@ -45,7 +64,7 @@ void EthernetMenu::optionsMenu() {
              start_ethernet();
              if (eth != nullptr) {
                  MACFlooding();
-                 eth->stop();
+                 stop_ethernet();
              } else {
                     displayError("W5500 not found");
              }
