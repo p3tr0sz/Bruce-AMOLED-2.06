@@ -182,11 +182,16 @@ static uint8_t *s_fence = nullptr;     // whole-bank allocation; null once a rad
 static bool s_region_in_heap = false;  // heap_caps_add_region already done
 
 void sdrBankHeapInit() {
-    if (s_region_in_heap) return;
-    if (heap_caps_add_region(J_BANK_ADDR, J_BANK_ADDR + J_BANK_LEN) != ESP_OK) return;
-    s_region_in_heap = true;
+    if (s_region_in_heap && s_fence != nullptr) return;
+    if (!s_region_in_heap) {
+        if (heap_caps_add_region(J_BANK_ADDR, J_BANK_ADDR + J_BANK_LEN) != ESP_OK) return;
+        s_region_in_heap = true;
+    }
     // The freshly added region is the largest free block, so this allocation
-    // lands inside it and reserves the whole bank for the SDR engine.
+    // lands inside it and reserves the whole bank for the SDR engine. Retry
+    // the fence allocation on every call until it succeeds, so a transient
+    // fragmentation failure doesn't permanently brick the feature (and
+    // doesn't leave the bank unfenced in the heap).
     s_fence = (uint8_t *)heap_caps_malloc(J_BANK_LEN, MALLOC_CAP_8BIT);
 }
 

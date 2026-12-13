@@ -304,12 +304,21 @@ static bool hasCompleteHandshake(uint64_t apKey);
 // mutate these maps. Inner register/exists helpers use timed takes with
 // unlocked fallbacks, so holding this lock degrades them instead of deadlocking.
 static bool lockHandshakeState(TickType_t ticks = pdMS_TO_TICKS(150)) {
+    // Lazily create the mutex so callers from other modules (e.g. pwngrid,
+    // which also mutates registeredBeacons) can serialize against it even
+    // if the sniffer's own backend hasn't started yet.
+    if (handshakeMutex == nullptr) { handshakeMutex = xSemaphoreCreateMutexStatic(&handshakeMutexBuffer); }
     if (handshakeMutex == nullptr) return true;
     return xSemaphoreTake(handshakeMutex, ticks) == pdTRUE;
 }
 static void unlockHandshakeState() {
     if (handshakeMutex != nullptr) xSemaphoreGive(handshakeMutex);
 }
+
+// Exposed so other modules sharing registeredBeacons/beacon caches (pwngrid)
+// can serialize against the same lock without redesigning the data flow.
+bool lockSnifferHandshakeState(TickType_t ticks) { return lockHandshakeState(ticks); }
+void unlockSnifferHandshakeState() { unlockHandshakeState(); }
 struct HandshakeStateGuard {
     bool held;
     explicit HandshakeStateGuard(TickType_t ticks = pdMS_TO_TICKS(150)) : held(lockHandshakeState(ticks)) {}
@@ -373,6 +382,7 @@ static void commitHandshakeCapture(
         writeHeader(f);
         // Write the last-seen beacon for this AP first, so the SSID is
         // available to the cracker before it stops reading at M2+M3.
+        HandshakeStateGuard beaconGuard;
         auto beaconIt = beaconRawCache.find(apKey);
         if (beaconIt != beaconRawCache.end() && beaconIt->second.len > 0) {
             pcaprec_hdr_t bhdr;
@@ -749,11 +759,18 @@ static FrameInfo analyzeFrame(wifi_promiscuous_pkt_t *pkt) {
         }
     }
 
-    info.ssid = resolveSsidForFrame(info, pkt);
-    if (info.isBeacon) {
-        registerBeacon(info.apAddr, pkt->rx_ctrl.channel);
-        // UPDATE last-seen timestamp for this beacon
-        beaconLastSeen[info.apKey] = (uint32_t)millis();
+    {
+        // Guard against cleanupStaleBeacons() (and other tasks) mutating
+        // registeredBeacons/beaconSsidCache/beaconLastSeen/beaconRawCache
+        // concurrently with this callback. Lightweight fix: reuse the
+        // existing handshakeMutex rather than redesigning the data flow.
+        HandshakeStateGuard guard;
+        info.ssid = resolveSsidForFrame(info, pkt);
+        if (info.isBeacon) {
+            registerBeacon(info.apAddr, pkt->rx_ctrl.channel);
+            // UPDATE last-seen timestamp for this beacon
+            beaconLastSeen[info.apKey] = (uint32_t)millis();
+        }
     }
 
     return info;

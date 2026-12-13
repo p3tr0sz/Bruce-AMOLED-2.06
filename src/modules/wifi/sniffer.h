@@ -65,6 +65,9 @@ void markHandshakeReady(uint64_t key);
 bool sniffer_is_handshake_ready(uint64_t bssidKey);
 
 extern std::set<BeaconList> registeredBeacons;
+// Serializes access to registeredBeacons/beacon caches shared with pwngrid.
+bool lockSnifferHandshakeState(TickType_t ticks = pdMS_TO_TICKS(150));
+void unlockSnifferHandshakeState();
 extern std::set<String> SavedHS;
 
 void newPacketSD(uint32_t ts_sec, uint32_t ts_usec, uint32_t len, uint8_t *buf, File pcap_file);

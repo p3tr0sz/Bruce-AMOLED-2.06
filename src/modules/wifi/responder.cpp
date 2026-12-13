@@ -237,6 +237,10 @@ void extractAndPrintHash(uint8_t *pkt, uint32_t smbLength, uint8_t *ntlm) {
 
     uint32_t base = ntlm - pkt; // offset of NTLMSSP in packet
 
+    // NTLM Type 3 fixed header is 52 bytes (up through the workstation
+    // offset at +48..+51); bail out rather than read past the buffer.
+    if (base + 52 > smbLength) { return; }
+
     // 2. Offsets and lengths in NTLM AUTH message
     uint16_t ntRespLen = le16(ntlm + 20);
     uint32_t ntRespOff = le32(ntlm + 24);
@@ -250,7 +254,12 @@ void extractAndPrintHash(uint8_t *pkt, uint32_t smbLength, uint8_t *ntlm) {
     // 3. Read UTF-16LE → ASCII
     auto readUTF16 = [&](uint32_t offset, uint16_t len) -> String {
         String s = "";
-        if (base + offset + len > smbLength) return s; // safety
+        // Avoid 32-bit wraparound: check each term against the remaining
+        // space instead of summing offset+len (which can wrap and bypass
+        // the bound check for attacker-controlled offset/len).
+        if (base > smbLength) return s;
+        if (offset > smbLength - base) return s;
+        if (len > smbLength - base - offset) return s;
         for (uint16_t i = 0; i < len; i += 2) s += (char)pkt[base + offset + i];
         return s;
     };
@@ -840,7 +849,7 @@ void responder() {
                                         Serial.println(F("Requête SMB2 Negotiate receivede."));
                                         // Construire et envoyer la réponse SMB2 Negotiate (sélection SMB2.1)
                                         // Copier l'en-tête du client pour le renvoyer modifié
-                                        uint8_t resp[128];
+                                        uint8_t resp[4 + 64 + 65] = {0};
                                         // NetBIOS header
                                         resp[0] = 0x00;
                                         // On remplira la longueur plus tard

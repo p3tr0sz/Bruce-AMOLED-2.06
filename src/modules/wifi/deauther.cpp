@@ -11,6 +11,7 @@
 #include "wifi_atks.h"
 #include <esp_wifi.h>
 #include <esp_wifi_types.h>
+#include <freertos/semphr.h>
 #include <globals.h>
 #include <iomanip>
 #include <iostream>
@@ -54,6 +55,23 @@ struct APInfo {
 static std::vector<APInfo> sameSSID_APs;
 
 static std::vector<Host> detectedClients;
+// Lightweight fix for the promiscuous-callback race on detectedClients
+// (callback push_back vs. UI task size()/clear()/iteration): guard every
+// access with a small static mutex rather than redesigning the data flow.
+static SemaphoreHandle_t detectedClientsMutex = nullptr;
+static StaticSemaphore_t detectedClientsMutexBuffer;
+struct DetectedClientsGuard {
+    bool held = false;
+    DetectedClientsGuard() {
+        if (!detectedClientsMutex) {
+            detectedClientsMutex = xSemaphoreCreateMutexStatic(&detectedClientsMutexBuffer);
+        }
+        if (detectedClientsMutex) { held = xSemaphoreTake(detectedClientsMutex, pdMS_TO_TICKS(100)) == pdTRUE; }
+    }
+    ~DetectedClientsGuard() {
+        if (held) { xSemaphoreGive(detectedClientsMutex); }
+    }
+};
 static uint8_t scanTargetBSSID[6];
 static bool clientScanActive = false;
 
@@ -1046,6 +1064,7 @@ void clientSnifferCallback(void *buf, wifi_promiscuous_pkt_type_t type) {
     if (!clientScanActive) return;
 
     wifi_promiscuous_pkt_t *pkt = (wifi_promiscuous_pkt_t *)buf;
+    if (pkt->rx_ctrl.sig_len < 24) return;
     wifi_header_t *header = (wifi_header_t *)pkt->payload;
 
     if (type == WIFI_PKT_DATA) {
@@ -1055,6 +1074,7 @@ void clientSnifferCallback(void *buf, wifi_promiscuous_pkt_type_t type) {
         if (memcmp(header->addr1, scanTargetBSSID, 6) == 0 ||
             memcmp(header->addr3, scanTargetBSSID, 6) == 0) {
 
+            DetectedClientsGuard guard;
             bool exists = false;
             for (auto &c : detectedClients) {
                 uint8_t existingMAC[6];
@@ -1090,7 +1110,7 @@ void scanClientsOnAP(uint8_t *targetMAC, int channel) {
     padprintln("");
     padprintln("Press BACK to stop");
 
-    detectedClients.clear();
+    { DetectedClientsGuard guard; detectedClients.clear(); }
     memcpy(scanTargetBSSID, targetMAC, 6);
     clientScanActive = true;
 
@@ -1128,7 +1148,7 @@ void scanClientsOnAP(uint8_t *targetMAC, int channel) {
             tft.setCursor(10, 80);
             padprintln("Scanning... (" + String(scanCount) + "s)");
             padprintln("");
-            padprintln("Clients found: " + String(detectedClients.size()));
+            { DetectedClientsGuard guard; padprintln("Clients found: " + String(detectedClients.size())); }
             padprintln("");
 
             String spinner = "|/-\\";

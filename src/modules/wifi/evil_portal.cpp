@@ -34,7 +34,6 @@ EvilPortal::EvilPortal(
 EvilPortal::~EvilPortal() {}
 
 void EvilPortal::CaptiveRequestHandler::handleRequest(AsyncWebServerRequest *request) {
-    AsyncResponseStream *response = request->beginResponseStream("text/html");
     String url = request->url();
     if (url == "/") _portal->portalController(request);
     else if (url == "/post") _portal->credsController(request);
@@ -471,6 +470,7 @@ void EvilPortal::drawScreen() {
 }
 
 void EvilPortal::printLastCapturedCredential() {
+    CredsGuard guard(this);
     while (lastCred.length()) {
         int newlineIndex = lastCred.indexOf('\n');
         if (newlineIndex > -1) {
@@ -672,6 +672,7 @@ void EvilPortal::portalController(AsyncWebServerRequest *request) {
 }
 
 void EvilPortal::credsController(AsyncWebServerRequest *request) {
+    CredsGuard guard(this);
     String htmlResponse = "<li>";
     String passwordValue = "";
     String csvLine = "";

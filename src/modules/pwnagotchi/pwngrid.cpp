@@ -13,6 +13,30 @@ Thanks to @bmorcelli (Pirata) for his help doing a better code.
 #include "../wifi/sniffer.h"
 #include "core/wifi/wifi_common.h"
 #include <algorithm>
+#include <freertos/semphr.h>
+
+// Lightweight fix for the promiscuous-callback race on pwngrid_peers
+// (callback add_new_peer vs. main-task iteration/clear): guard every access
+// with a small static mutex rather than redesigning the data flow.
+static SemaphoreHandle_t pwngridPeersMutex = nullptr;
+static StaticSemaphore_t pwngridPeersMutexBuffer;
+struct PwngridPeersGuard {
+    bool held = false;
+    PwngridPeersGuard() {
+        if (!pwngridPeersMutex) { pwngridPeersMutex = xSemaphoreCreateMutexStatic(&pwngridPeersMutexBuffer); }
+        if (pwngridPeersMutex) { held = xSemaphoreTake(pwngridPeersMutex, pdMS_TO_TICKS(100)) == pdTRUE; }
+    }
+    ~PwngridPeersGuard() {
+        if (held) { xSemaphoreGive(pwngridPeersMutex); }
+    }
+};
+struct SnifferHandshakeGuard {
+    bool held = false;
+    SnifferHandshakeGuard() { held = lockSnifferHandshakeState(); }
+    ~SnifferHandshakeGuard() {
+        if (held) { unlockSnifferHandshakeState(); }
+    }
+};
 
 uint8_t pwngrid_friends_tot = 0;
 std::vector<pwngrid_peer> pwngrid_peers;
@@ -21,10 +45,14 @@ String pwngrid_last_friend_name = "";
 uint8_t getPwngridTotalPeers() { return pwngrid_friends_tot; }
 uint8_t getPwngridRunTotalPeers() { return pwngrid_friends_tot; }
 String getPwngridLastFriendName() { return pwngrid_last_friend_name; }
-std::vector<pwngrid_peer> getPwngridPeers() { return pwngrid_peers; }
+std::vector<pwngrid_peer> getPwngridPeers() {
+    PwngridPeersGuard guard;
+    return pwngrid_peers;
+}
 
 // Add pwngrid peers
 void add_new_peer(JsonDocument &json, signed int rssi) {
+    PwngridPeersGuard guard;
     // Check if it exists in the list
     bool exists = false;
     for (auto peer_list : pwngrid_peers) {
@@ -62,11 +90,13 @@ void add_new_peer(JsonDocument &json, signed int rssi) {
 
 // Delete pwngrid peers
 void clearPwngridPeers() {
+    PwngridPeersGuard guard;
     pwngrid_peers.clear();
     pwngrid_friends_tot = 0;
     pwngrid_last_friend_name = "";
 }
 void delete_peer_gone() { // Delete peers wigh pwngrid_peers.gone = true
+    PwngridPeersGuard guard;
     auto it = std::remove_if(pwngrid_peers.begin(), pwngrid_peers.end(), [](const pwngrid_peer &p) {
         return p.gone;
     });
@@ -174,21 +204,29 @@ esp_err_t pwngridAdvertise(uint8_t channel, const String &face) {
 const int away_threshold = 120000;
 
 void checkPwngridGoneFriends() {
-    for (auto peer_list : pwngrid_peers) {
-        // Check if peer is away
-        int away_secs = peer_list.last_ping - millis();
-        if (away_secs > away_threshold) {
-            peer_list.gone = true;
-            delete_peer_gone();
-            return;
+    bool anyGone = false;
+    {
+        PwngridPeersGuard guard;
+        for (auto &peer_list : pwngrid_peers) {
+            // Check if peer is away
+            int away_secs = peer_list.last_ping - millis();
+            if (away_secs > away_threshold) {
+                peer_list.gone = true;
+                anyGone = true;
+                break;
+            }
         }
     }
+    // delete_peer_gone() takes the same (non-recursive) mutex, so it must
+    // run after the guard above is released.
+    if (anyGone) { delete_peer_gone(); }
 }
 
 signed int getPwngridClosestRssi() {
     signed int closest = -1000;
+    PwngridPeersGuard guard;
 
-    for (auto peer_list : pwngrid_peers) {
+    for (auto &peer_list : pwngrid_peers) {
         // Check if peer is away
         if (peer_list.gone == false && peer_list.rssi > closest) { closest = peer_list.rssi; }
     }
@@ -230,6 +268,7 @@ void getMAC(char *addr, uint8_t *data, uint16_t offset) {
 void pwnSnifferCallback(void *buf, wifi_promiscuous_pkt_type_t type) {
     sniffer(buf, type);
     wifi_promiscuous_pkt_t *snifferPacket = (wifi_promiscuous_pkt_t *)buf;
+    if (snifferPacket->rx_ctrl.sig_len < 24) return;
     WifiMgmtHdr *frameControl = (WifiMgmtHdr *)snifferPacket->payload;
 
     const uint8_t *frame = snifferPacket->payload;
@@ -248,6 +287,7 @@ void pwnSnifferCallback(void *buf, wifi_promiscuous_pkt_type_t type) {
         } else {
             apAddr = addr2;
         }
+        SnifferHandshakeGuard beaconGuard;
         BeaconList Beacon;
         memcpy(Beacon.MAC, apAddr, 6);
         Beacon.channel = ch;

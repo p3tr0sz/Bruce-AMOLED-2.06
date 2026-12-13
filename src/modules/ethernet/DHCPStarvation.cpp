@@ -36,10 +36,12 @@
 DHCPStarvation::DHCPStarvation() {
     setup();
     show_gui();
-    loop();
+    if (p) loop();
 }
 
-DHCPStarvation::~DHCPStarvation() { pbuf_free(p); }
+DHCPStarvation::~DHCPStarvation() {
+    if (p) pbuf_free(p);
+}
 
 void DHCPStarvation::show_gui() {
     drawMainBorderWithTitle("DHCP Starvation");
@@ -156,10 +158,10 @@ void DHCPStarvation::setup() {
     prepare_dhcp_hdr();
 
     //  UDP Header
-    memcpy(ethernet_frame + ETH_HDRLEN + IP_HLEN, &udp_payload, DHCP_HDRLEN + UDP_HLEN);
+    memcpy(ethernet_frame + ETH_HDRLEN + IP_HLEN, &udp_payload, UDP_HLEN);
 
     // Fill payload
-    memcpy(ethernet_frame + ETH_HDRLEN + IP_HLEN + UDP_HLEN, &dhcp_payload, UDP_HLEN);
+    memcpy(ethernet_frame + ETH_HDRLEN + IP_HLEN + UDP_HLEN, &dhcp_payload, DHCP_HDRLEN);
 
     ethernet_frame[285] = 0xff; // Close the packet
 }

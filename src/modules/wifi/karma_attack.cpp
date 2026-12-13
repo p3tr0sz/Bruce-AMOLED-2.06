@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/ringbuf.h"
+#include "freertos/semphr.h"
 #include "lwip/err.h"
 #include "modules/wifi/evil_portal.h"
 #include "modules/wifi/sniffer.h"
@@ -709,6 +710,22 @@ static void destroyActivePortal() {
 #define lastPortalHeartbeat (state().lastPortalHeartbeat)
 #define handshakeCaptureEnabled (state().handshakeCaptureEnabled)
 #define handshakeBuffer (state().handshakeBuffer)
+
+// Lightweight fix for the promiscuous-callback race on handshakeBuffer
+// (callback push_back/erase vs. main-task size()/clear()): guard every
+// access with a small static mutex rather than redesigning the data flow.
+static SemaphoreHandle_t handshakeBufMutex = nullptr;
+static StaticSemaphore_t handshakeBufMutexBuffer;
+struct HandshakeBufGuard {
+    bool held = false;
+    HandshakeBufGuard() {
+        if (!handshakeBufMutex) { handshakeBufMutex = xSemaphoreCreateMutexStatic(&handshakeBufMutexBuffer); }
+        if (handshakeBufMutex) { held = xSemaphoreTake(handshakeBufMutex, pdMS_TO_TICKS(100)) == pdTRUE; }
+    }
+    ~HandshakeBufGuard() {
+        if (held) { xSemaphoreGive(handshakeBufMutex); }
+    }
+};
 #define clientBehaviors (state().clientBehaviors)
 #define broadcastAttack (state().broadcastAttack)
 #define last_time (state().last_time)
@@ -963,7 +980,7 @@ RSNInfo extractRSNInfo(const uint8_t *frame, int len) {
     while (pos + 1 < len) {
         uint8_t tag = frame[pos];
         uint8_t tagLen = frame[pos + 1];
-        if (tag == 0x30 && tagLen >= 2) {
+        if (tag == 0x30 && tagLen >= 3) {
             if (pos + 2 + tagLen <= len) {
                 rsn.version = (frame[pos + 2] << 8) | frame[pos + 3];
                 uint8_t groupCipher = frame[pos + 4];
@@ -2245,6 +2262,7 @@ void saveHandshakeToFile(const HandshakeCapture &hs) {
 
     File file = fs->open(filename, FILE_APPEND);
     if (file) {
+        if (file.size() == 0) { writeHeader(file); }
         uint32_t ts_sec = hs.timestamp / 1000;
         uint32_t ts_usec = (hs.timestamp % 1000) * 1000;
         file.write((uint8_t *)&ts_sec, 4);
@@ -2268,6 +2286,7 @@ void probe_sniffer(void *buf, wifi_promiscuous_pkt_type_t type) {
     if (!storageAvailable) return;
 
     wifi_promiscuous_pkt_t *pkt = (wifi_promiscuous_pkt_t *)buf;
+    if (pkt->rx_ctrl.sig_len < 24) return;
     wifi_pkt_rx_ctrl_t ctrl = (wifi_pkt_rx_ctrl_t)pkt->rx_ctrl;
     const uint8_t *frame = pkt->payload;
     uint8_t frameSubType = (frame[0] & 0xF0) >> 4;
@@ -2288,8 +2307,11 @@ void probe_sniffer(void *buf, wifi_promiscuous_pkt_type_t type) {
         if (hs.frameLen > 256) hs.frameLen = 256;
         memcpy(hs.eapolFrame, pkt->payload, hs.frameLen);
         hs.complete = (classifyEAPOLMessage(pkt) == 4);
-        handshakeBuffer.push_back(hs);
-        if (handshakeBuffer.size() > 20) handshakeBuffer.erase(handshakeBuffer.begin());
+        {
+            HandshakeBufGuard hbg;
+            handshakeBuffer.push_back(hs);
+            if (handshakeBuffer.size() > 20) handshakeBuffer.erase(handshakeBuffer.begin());
+        }
         if (hs.complete) saveHandshakeToFile(hs);
     }
 
@@ -2368,7 +2390,7 @@ void clearProbes() {
     macBlacklist.clear();
     pmkidCaptured = 0;
     assocBlocked = 0;
-    handshakeBuffer.clear();
+    { HandshakeBufGuard hbg; handshakeBuffer.clear(); }
     memset(channelActivity, 0, sizeof(channelActivity));
 
     clientBehaviors.clear();
@@ -2456,7 +2478,7 @@ void updateKarmaDisplay() {
         padprintln("Clone:" + String(cloneAttacksLaunched), 19);
 
         padprint("Port:" + String(autoPortalsLaunched) + "/" + String(activePortalCount()));
-        padprint("HS:" + String(handshakeBuffer.size()), 10);
+        { HandshakeBufGuard hbg; padprint("HS:" + String(handshakeBuffer.size()), 10); }
         padprintln("PMKID:" + String(pmkidCaptured), 16);
 
         padprint("Ch:" + String(pgm_read_byte(&karma_channels[channl % 14])));
@@ -2598,7 +2620,7 @@ void karma_setup() {
     popularSSIDs.clear();
     networkHistory.clear();
     macBlacklist.clear();
-    handshakeBuffer.clear();
+    { HandshakeBufGuard hbg; handshakeBuffer.clear(); }
 
     destroyActivePortal();
 
@@ -2784,7 +2806,7 @@ void karma_setup() {
                      padprint("Portals: " + String(activePortalCount()));
                      padprintln("Blacklist: " + String(macBlacklist.size()), 10);
                      padprint("PMKID: " + String(pmkidCaptured));
-                     padprintln("Handshakes: " + String(handshakeBuffer.size()), 10);
+                     { HandshakeBufGuard hbg; padprintln("Handshakes: " + String(handshakeBuffer.size()), 10); }
                      padprintln("Sel: Back");
                      while (!check(SelPress) && !check(EscPress)) {
                          if (check(PrevPress)) break;
@@ -3280,7 +3302,7 @@ void karma_setup() {
                      padprintln("Pend Atks: " + String(pendingPortals.size()), 11);
                      padprint("Act Portal: " + String(activePortalCount()));
                      padprintln("PMKID Capt: " + String(pmkidCaptured), 11);
-                     padprintln("Handshakes: " + String(handshakeBuffer.size()));
+                     { HandshakeBufGuard hbg; padprintln("Handshakes: " + String(handshakeBuffer.size())); }
                      padprintln("");
                      padprintln("Sel: Back");
                      while (!check(SelPress) && !check(EscPress)) {

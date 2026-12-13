@@ -37,10 +37,12 @@
 MACFlooding::MACFlooding() {
     setup();
     show_gui();
-    loop();
+    if (p) loop();
 }
 
-MACFlooding::~MACFlooding() { pbuf_free(p); }
+MACFlooding::~MACFlooding() {
+    if (p) pbuf_free(p);
+}
 
 void MACFlooding::show_gui() {
     drawMainBorderWithTitle("MAC Flooding");

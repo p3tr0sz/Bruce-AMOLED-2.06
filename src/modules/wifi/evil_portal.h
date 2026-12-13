@@ -3,6 +3,7 @@
 
 #include <DNSServer.h>
 #include <ESPAsyncWebServer.h>
+#include <freertos/semphr.h>
 #include <globals.h>
 #include <WiFiType.h>
 
@@ -80,6 +81,30 @@ private:
     String capturedCredentialsHtml = "";
     bool verifyPass = false;
     bool _pendingWifiRestart = false;
+
+    // Lightweight fix for the AsyncTCP-callback race on lastCred/
+    // capturedCredentialsHtml/totalCapturedCredentials (credsController,
+    // called from the AsyncTCP task, mutates them while the main task's
+    // printLastCapturedCredential()/creds_GET() read and mutate them too):
+    // guard every access with a small mutex rather than redesigning the
+    // data flow.
+    SemaphoreHandle_t _credsMutex = nullptr;
+    StaticSemaphore_t _credsMutexBuffer;
+    struct CredsGuard {
+        EvilPortal *self;
+        bool held = false;
+        explicit CredsGuard(EvilPortal *s) : self(s) {
+            if (!self->_credsMutex) {
+                self->_credsMutex = xSemaphoreCreateMutexStatic(&self->_credsMutexBuffer);
+            }
+            if (self->_credsMutex) {
+                held = xSemaphoreTake(self->_credsMutex, pdMS_TO_TICKS(100)) == pdTRUE;
+            }
+        }
+        ~CredsGuard() {
+            if (held) { xSemaphoreGive(self->_credsMutex); }
+        }
+    };
 
     CaptiveRequestHandler *_captiveHandler = nullptr;
 

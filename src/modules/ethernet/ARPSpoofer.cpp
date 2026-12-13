@@ -170,13 +170,13 @@ void ARPSpoofer::sendARPPacket(
 
     // Enviar o pacote
     netif->linkoutput(netif, p);
-    pbuf_free(p);
-    Serial.println("ARP Packet sent!");
 
     // Capturar o pacote no arquivo PCAP
     if (pcapFile) {
         pcapFile.write((const uint8_t *)p->payload, p->tot_len); // don't know if it will work
         pcapFile.flush();
     }
+    pbuf_free(p);
+    Serial.println("ARP Packet sent!");
 }
 #endif

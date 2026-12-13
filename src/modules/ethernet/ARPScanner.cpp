@@ -88,7 +88,7 @@ void ARPScanner::readArpTableETH(netif *iface) {
 #include "lwip/tcpip.h"
 #include "ping/ping_sock.h"
 
-bool wait_ping = true;
+volatile bool wait_ping = true;
 
 static void ping_cb(esp_ping_handle_t hdl, void *args) {
     // Turn on just for debug
@@ -138,11 +138,13 @@ void ARPScanner::setup() {
 
     if (esp_netif_get_ip_info(esp_net_interface, &ip_info) != ESP_OK) {
         Serial.println("Can't get IP informations");
+        UNLOCK_TCPIP_CORE();
         return;
     }
 
     if (ip_info.ip.addr == 0 || ip_info.netmask.addr == 0) {
         Serial.println("Ethernet has no IP/netmask, aborting ARP scan");
+        UNLOCK_TCPIP_CORE();
         displayError("Ethernet not ready", true);
         return;
     }
@@ -159,6 +161,7 @@ void ARPScanner::setup() {
     if (net_iface == nullptr || net_iface->linkoutput == nullptr ||
         net_iface->hwaddr_len != MAC_ADDRESS_LENGTH) {
         Serial.println("Network interface not ready for ARP scan");
+        UNLOCK_TCPIP_CORE();
         return;
     }
 

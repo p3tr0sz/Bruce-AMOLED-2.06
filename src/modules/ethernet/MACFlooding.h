@@ -22,7 +22,7 @@ private:
     eth_hdr eth_header;
     void send_packet();
     void show_gui();
-    struct pbuf *p;
+    struct pbuf *p = nullptr;
     struct netif *netif;
     uint8_t *ethernet_frame;
     void prepare_packet_hdr();
