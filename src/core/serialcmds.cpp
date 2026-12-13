@@ -41,11 +41,20 @@ bool parseSerialCommand(const String &command, bool waitForResponse) {
     return false;
 }
 
+// One parser shared by the serial task, the interpreter task and shortcuts: serialise calls.
+bool serialCliParse(const String &cmd) {
+    static SemaphoreHandle_t m = xSemaphoreCreateRecursiveMutex();
+    if (m) xSemaphoreTakeRecursive(m, portMAX_DELAY);
+    bool r = serialCli.parse(cmd);
+    if (m) xSemaphoreGiveRecursive(m);
+    return r;
+}
+
 void handleSerialCommands(SerialCli &serialCli) {
     CmdPacket packet;
     if (cmdQueue && rspQueue) {
         if (xQueueReceive(cmdQueue, &packet, 0) == pdTRUE) {
-            bool result = serialCli.parse(String(packet.text));
+            bool result = serialCliParse(String(packet.text));
             if (packet.wantReply) xQueueSend(rspQueue, &result, 0);
             Serial.println("COMMAND: " + String(packet.text));
             Serial.printf("[CLI] Result: %s\n", result ? "TRUE" : "FALSE");
@@ -55,7 +64,7 @@ void handleSerialCommands(SerialCli &serialCli) {
 
     String cmd_str = serialDevice->readStringUntil('\n');
     Serial.println("COMMAND: " + cmd_str);
-    serialCli.parse(cmd_str);
+    serialCliParse(cmd_str);
     serialDevice->print("# "); // prompt
 
     // forced menu redrawn if the command is not "nav" or "option"

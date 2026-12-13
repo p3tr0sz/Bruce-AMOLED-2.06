@@ -3,6 +3,7 @@
 #include "core/display.h"
 
 JSValue native_menuShow(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
+    if (jsInBackground()) return JS_ThrowInternalError(ctx, "menu.show needs the script in the foreground");
     // usage: menu.show(title_string, options_array_of_strings)
     // returns: selected index (0-based), or -1 if user pressed back
     //

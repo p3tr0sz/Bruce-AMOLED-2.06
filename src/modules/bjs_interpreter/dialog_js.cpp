@@ -121,6 +121,7 @@ JSValue native_dialogPickFile(JSContext *ctx, JSValue *this_val, int argc, JSVal
 }
 
 JSValue native_dialogChoice(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
+    if (jsInBackground()) return JS_ThrowInternalError(ctx, "dialog.choice needs the script in the foreground");
     // usage: dialogChoice(choices : string[] | [key: string, value: string][] | {[key: string]: string})
     // returns: string or empty string
     const char *result = "";

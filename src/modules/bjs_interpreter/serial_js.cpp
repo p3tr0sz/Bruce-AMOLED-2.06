@@ -79,7 +79,7 @@ JSValue native_serialCmd(JSContext *ctx, JSValue *this_val, int argc, JSValue *a
     JSCStringBuf sb;
     if (argc > 0 && JS_IsString(ctx, argv[0])) cmd = JS_ToCString(ctx, argv[0], &sb);
     bool r = false;
-    if (cmd) r = serialCli.parse(String(cmd));
+    if (cmd) r = serialCliParse(String(cmd));
     return JS_NewBool(r);
 }
 

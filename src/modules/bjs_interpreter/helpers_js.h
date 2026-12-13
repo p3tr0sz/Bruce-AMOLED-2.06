@@ -11,6 +11,10 @@ extern "C" {
 #include <globals.h>
 #include <string.h>
 
+// True while the script runs in the background (runtime.toBackground()): the main task owns the
+// screen, input and the shared `options` list, so UI bindings must refuse.
+inline bool jsInBackground() { return interpreter_state == 0; }
+
 extern "C" {
 void print_errorMessage(const char *msg, const char *stackTrace = NULL);
 void js_fatal_error_handler(JSContext *ctx);

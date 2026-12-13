@@ -321,7 +321,7 @@ bool checkShortcutPress() {
         for (auto i : key.word) {
             if (i == *shortcut_key) { // compare the 1st char of the key string
                 // execute the associated action
-                serialCli.parse(String(shortcut_value));
+                serialCliParse(String(shortcut_value));
                 executed = true;
             }
         }

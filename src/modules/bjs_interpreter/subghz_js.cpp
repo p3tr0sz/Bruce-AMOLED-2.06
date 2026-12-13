@@ -23,7 +23,7 @@ JSValue native_subghzTransmitFile(JSContext *ctx, JSValue *this_val, int argc, J
 
     bool r = false;
     if (filename != NULL) {
-        r = serialCli.parse("subghz tx_from_file " + String(filename) + " " + String(hideDefaultUI));
+        r = serialCliParse("subghz tx_from_file " + String(filename) + " " + String(hideDefaultUI));
     }
 
     return JS_NewBool(r);
@@ -59,7 +59,7 @@ JSValue native_subghzTransmit(JSContext *ctx, JSValue *this_val, int argc, JSVal
 
     bool r = false;
     if (data != NULL) {
-        r = serialCli.parse(
+        r = serialCliParse(
             "subghz tx " + String(data) + " " + String(freq) + " " + String(te) + " " + String(count)
         );
     }

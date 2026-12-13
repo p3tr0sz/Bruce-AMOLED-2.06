@@ -14,7 +14,7 @@ JSValue native_badusbRunFile(JSContext *ctx, JSValue *this_val, int argc, JSValu
         return JS_ThrowTypeError(ctx, "badusbRunFile(filename:string) required");
     JSCStringBuf sb;
     const char *fn = JS_ToCString(ctx, argv[0], &sb);
-    bool r = serialCli.parse(String("badusb tx_from_file ") + String(fn));
+    bool r = serialCliParse(String("badusb tx_from_file ") + String(fn));
     return JS_NewBool(r);
 }
 

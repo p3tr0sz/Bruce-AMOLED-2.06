@@ -10,7 +10,7 @@ JSValue native_playAudioFile(JSContext *ctx, JSValue *this_val, int argc, JSValu
     const char *filename = JS_ToCString(ctx, argv[0], &buf);
     if (!filename) { return JS_EXCEPTION; }
 
-    bool r = serialCli.parse("music_player " + String(filename));
+    bool r = serialCliParse("music_player " + String(filename));
 
     return JS_NewBool(r);
 }
@@ -28,7 +28,7 @@ JSValue native_tone(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) 
 
 #if defined(HAS_SPEAKER)
     if (nonBlocking) _tone(freq, duration, PLAYBACK_ASYNC);
-    else serialCli.parse("tone " + String(freq) + " " + String(duration));
+    else serialCliParse("tone " + String(freq) + " " + String(duration));
 #else
     if (bruceConfigPins.buzzer > 0) tone((uint8_t)bruceConfigPins.buzzer, freq, duration);
 #endif
