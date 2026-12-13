@@ -97,19 +97,26 @@ public:
 
     int playFrame(int x = 0, int y = 0, bool bSync = true);
 
-    int getInfo(GIFINFO *pInfo) { return gif->getInfo(pInfo); }
+    Gif(const Gif &) = delete; // owns the decoder
+    Gif &operator=(const Gif &) = delete;
 
-    void reset() { return gif->reset(); }
+    int getInfo(GIFINFO *pInfo) { return gif ? gif->getInfo(pInfo) : 0; }
 
-    void close() { return gif->close(); }
+    void reset() {
+        if (gif) gif->reset();
+    }
 
-    int getCanvasWidth() { return gif->getCanvasWidth(); }
+    void close() {
+        if (gif) gif->close();
+    }
 
-    int getCanvasHeight() { return gif->getCanvasHeight(); }
+    int getCanvasWidth() { return gif ? gif->getCanvasWidth() : 0; }
+
+    int getCanvasHeight() { return gif ? gif->getCanvasHeight() : 0; }
 
     int getLastError();
 
-    AnimatedGIF *gif;
+    AnimatedGIF *gif = nullptr;
 
 private:
     static FS *GifFs;

@@ -2413,7 +2413,7 @@ bool showJpeg(const uint8_t *data_array, size_t data_size, int x, int y, bool ce
 //  https://github.com/bitbank2/AnimatedGIF/blob/master/examples/best_practices_example/best_practices_example.ino
 // ####################################################################################################
 
-Gif::Gif() : gifPosition(0, 0) {}
+Gif::Gif() : gif(nullptr), gifPosition(0, 0) {}
 
 Gif::~Gif() {
     if (gif != nullptr) {
@@ -2545,11 +2545,19 @@ bool Gif::openGIF(FS *fs, const char *filename) {
         GifFs = NULL;
     }
 
-    gif = new AnimatedGIF();
+    if (gif != nullptr) {
+        gif->close();
+        delete gif;
+        gif = nullptr;
+    }
+    gif = new (std::nothrow) AnimatedGIF();
+    if (!gif) return false;
     gif->begin(BIG_ENDIAN_PIXELS);
     if (gif->open(filename, openFile, closeFile, readFile, seekFile, GIFDraw)) { return true; }
 
     log_e("GIF opening error: %d\n", gif->getLastError());
+    delete gif; // do not keep a half-open decoder around
+    gif = nullptr;
     return false;
 }
 
@@ -2567,7 +2575,7 @@ int Gif::playFrame(int x, int y, bool bSync) {
     return gif->playFrame(bSync, nullptr, &gifPosition);
 }
 
-int Gif::getLastError() { return gif->getLastError(); }
+int Gif::getLastError() { return gif ? gif->getLastError() : GIF_INVALID_PARAMETER; }
 
 /*
  * playDurationMs:
@@ -2579,7 +2587,7 @@ int Gif::getLastError() { return gif->getLastError(); }
 bool showGif(
     FS *fs, const char *filename, int x, int y, bool center, int playDurationMs, bool resetButtonStatus
 ) {
-    if (!fs->exists(filename)) return false;
+    if (!fs || !fs->exists(filename)) return false;
 
     Gif gif;
     bool success = gif.openGIF(fs, filename);
@@ -2976,12 +2984,26 @@ static bool drawPngBin(FS &fs, const String &binPath, int x, int y, bool center)
     return true;
 }
 
+// The cache is stale when the PNG was written after it (e.g. replaced by a same-named file).
+// Without timestamps (both 0) the cache is trusted.
+static bool pngCacheFresh(FS &fs, const String &pngPath, const String &binPath) {
+    File src = fs.open(pngPath, FILE_READ);
+    File bin = fs.open(binPath, FILE_READ);
+    if (!src || !bin) return true;
+    time_t srcT = src.getLastWrite();
+    time_t binT = bin.getLastWrite();
+    src.close();
+    bin.close();
+    return srcT == 0 || binT == 0 || srcT <= binT;
+}
+
 bool drawPNG(FS &fs, const String &filename, int x, int y, bool center) {
     if ((x >= tft.width()) || (y >= tft.height())) return false;
     _fs = &fs;
     uint32_t dt = millis();
 
     String binPath = buildPngBinPath(filename);
+    if (fs.exists(binPath) && !pngCacheFresh(fs, filename, binPath)) fs.remove(binPath); // PNG replaced since
     if (fs.exists(binPath)) {
         if (pngCacheOnly) return true; // cache already ready
         if (drawPngBin(fs, binPath, x, y, center)) return true;
@@ -3031,10 +3053,15 @@ bool drawPNG(FS &fs, const String &filename, int x, int y, bool center) {
         if (center) {
             xpos = x + (tftWidth - png->getWidth()) / 2;
             ypos = y + (tftHeight - png->getHeight()) / 2;
+        } else {
+            xpos = x;
+            ypos = y;
         }
 
         if (png->getWidth() > MAX_IMAGE_WIDTH) {
             Serial.println("Image too wide for allocated line buffer size!");
+            png->close();
+            rc = PNG_DECODE_ERROR; // do not leave a header-only cache or report success
         } else {
             rc = png->decode(NULL, 0);
             png->close();
