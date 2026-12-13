@@ -120,6 +120,10 @@ void WifiMenu::optionsMenu() {
 }
 
 void WifiMenu::configMenu() {
+    // Rebuild in a loop instead of re-entering configMenu() from the option lambdas, which grew the
+    // stack on every toggle. Only "Back" (or Esc) leaves.
+    bool leave = false;
+    while (!leave) {
     std::vector<Option> wifiOptions;
 
     wifiOptions.push_back({"Change MAC", wifiMACMenu});
@@ -127,7 +131,6 @@ void WifiMenu::configMenu() {
     wifiOptions.push_back({"Remove Evil Wifi", removeEvilWifiMenu});
     wifiOptions.push_back({bruceConfig.TerminalLog ? "SSH/Telnet Log OFF" : "SSH/Telnet Log ON", [this]() {
                                bruceConfig.setTerminalLog(!bruceConfig.TerminalLog);
-                               configMenu();
                            }});
 
     // Evil Wifi Settings submenu (unchanged)
@@ -141,7 +144,7 @@ void WifiMenu::configMenu() {
                                evilOptions.push_back({"Rename /ssid", setEvilEndpointSsid});
                                evilOptions.push_back({"Allow /ssid access", setEvilAllowSetSsid});
                                evilOptions.push_back({"Display endpoints", setEvilAllowEndpointDisplay});
-                               evilOptions.push_back({"Back", [this]() { configMenu(); }});
+                               evilOptions.push_back({"Back", []() {}});
                                loopOptions(evilOptions, MENU_TYPE_SUBMENU, "Evil Wifi Settings");
                            }});
 
@@ -153,13 +156,15 @@ void WifiMenu::configMenu() {
         Option opt(hidden__wifi_option.c_str(), [this]() {
             showHiddenNetworks = !showHiddenNetworks;
             displayInfo(String("Hidden Networks:") + (showHiddenNetworks ? "ON" : "OFF"), true);
-            configMenu();
         });
 
         wifiOptions.push_back(opt);
     }
-    wifiOptions.push_back({"Back", [this]() { optionsMenu(); }});
-    loopOptions(wifiOptions, MENU_TYPE_SUBMENU, "WiFi Config");
+    wifiOptions.push_back({"Back", [&leave]() { leave = true; }});
+    int sel = loopOptions(wifiOptions, MENU_TYPE_SUBMENU, "WiFi Config");
+    if (sel == -1) leave = true;
+    }
+    optionsMenu();
 }
 
 void WifiMenu::drawIcon(float scale) {
