@@ -3,6 +3,24 @@
 #include "sd_functions.h"
 #include <algorithm>
 
+// webUISessions is touched by the web server task (login/validate) and by the main task
+// (config save/load), so every access goes through this short lock.
+namespace {
+SemaphoreHandle_t sessionsLock() {
+    static SemaphoreHandle_t m = xSemaphoreCreateMutex();
+    return m;
+}
+struct SessionsGuard {
+    SessionsGuard() {
+        if (auto m = sessionsLock()) xSemaphoreTake(m, portMAX_DELAY);
+    }
+    ~SessionsGuard() {
+        if (auto m = sessionsLock()) xSemaphoreGive(m);
+    }
+};
+} // namespace
+
+
 JsonDocument BruceConfig::toJson() const {
     JsonDocument jsonDoc;
     JsonObject setting = jsonDoc.to<JsonObject>();
@@ -40,7 +58,10 @@ JsonDocument BruceConfig::toJson() const {
     _webUI["user"] = webUI.user;
     _webUI["pwd"] = webUI.pwd;
     JsonObject _webUISessions = setting["webUISessions"].to<JsonObject>();
-    for (size_t i = 0; i < webUISessions.size(); i++) { _webUISessions[String(i + 1)] = webUISessions[i]; }
+    {
+        SessionsGuard g;
+        for (size_t i = 0; i < webUISessions.size(); i++) { _webUISessions[String(i + 1)] = webUISessions[i]; }
+    }
 
     JsonObject _wifiAp = setting["wifiAp"].to<JsonObject>();
     _wifiAp["ssid"] = wifiAp.ssid;
@@ -282,6 +303,7 @@ void BruceConfig::fromFile(bool checkFS) {
     }
 
     if (!setting["webUISessions"].isNull()) {
+        SessionsGuard g;
         webUISessions.clear();
         JsonObject webUISessionsObj = setting["webUISessions"].as<JsonObject>();
         for (JsonPair kv : webUISessionsObj) { webUISessions.push_back(kv.value().as<String>()); }
@@ -926,23 +948,30 @@ void BruceConfig::removeQrCodeEntry(const String &menuName) {
 }
 
 void BruceConfig::addWebUISession(const String &token) {
-    webUISessions.push_back(token);
-    // Limit to maximum 5 sessions - remove oldest (first element) if exceeded
-    if (webUISessions.size() > 5) { webUISessions.erase(webUISessions.begin()); }
+    {
+        SessionsGuard g;
+        webUISessions.push_back(token);
+        // Limit to maximum 5 sessions - remove oldest (first element) if exceeded
+        if (webUISessions.size() > 5) { webUISessions.erase(webUISessions.begin()); }
+    }
     saveFile();
 }
 
 void BruceConfig::removeWebUISession(const String &token) {
-    for (auto it = webUISessions.begin(); it != webUISessions.end(); ++it) {
-        if (*it == token) {
-            webUISessions.erase(it);
-            break;
+    {
+        SessionsGuard g;
+        for (auto it = webUISessions.begin(); it != webUISessions.end(); ++it) {
+            if (*it == token) {
+                webUISessions.erase(it);
+                break;
+            }
         }
     }
     saveFile();
 }
 
 bool BruceConfig::isValidWebUISession(const String &token) {
+    SessionsGuard g;
     auto it = std::find(webUISessions.begin(), webUISessions.end(), token);
 
     if (it == webUISessions.end()) {
