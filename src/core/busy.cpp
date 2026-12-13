@@ -1,6 +1,7 @@
 #include "busy.h"
 #include "display.h"
 #include <globals.h>
+#include <new>
 
 #if defined(HAS_WATCH_HOME)
 #include <freertos/FreeRTOS.h>
@@ -13,8 +14,11 @@ const int RING_R = 46;
 const int DOT_R = 7;
 const int FRAME_MS = 80;
 
-volatile bool spinning = false;
-SemaphoreHandle_t finished = nullptr;
+// Per-indicator state: two live indicators must not share a flag or a semaphore.
+struct SpinState {
+    volatile bool spinning;
+    SemaphoreHandle_t finished;
+};
 
 inline int ringY() { return tftHeight / 2 - 24; }
 
@@ -33,14 +37,15 @@ void drawRing(int head) {
     }
 }
 
-void spinTask(void *) {
+void spinTask(void *arg) {
+    SpinState *st = (SpinState *)arg;
     int head = 0;
-    while (spinning) {
+    while (st->spinning) {
         drawRing(head);
         head = (head + 1) % DOTS;
         vTaskDelay(pdMS_TO_TICKS(FRAME_MS));
     }
-    xSemaphoreGive(finished);
+    xSemaphoreGive(st->finished);
     vTaskDelete(nullptr);
 }
 } // namespace
@@ -56,17 +61,27 @@ BusyIndicator::BusyIndicator(const String &text) {
     tft.drawCentreString(label, tftWidth / 2, ringY() + RING_R + 34, 1);
     drawRing(0);
 
-    if (finished == nullptr) finished = xSemaphoreCreateBinary();
-    spinning = true;
-    if (xTaskCreate(spinTask, "busy", 4096, nullptr, 1, nullptr) == pdPASS) active = true;
-    else spinning = false; // no task: the first frame stays up
+    SpinState *st = new (std::nothrow) SpinState{true, nullptr};
+    if (!st) return; // no animation: the first frame stays up
+    st->finished = xSemaphoreCreateBinary();
+    if (!st->finished || xTaskCreate(spinTask, "busy", 4096, st, 1, nullptr) != pdPASS) {
+        if (st->finished) vSemaphoreDelete(st->finished);
+        delete st;
+        return;
+    }
+    state = st;
+    active = true;
 }
 
 void BusyIndicator::stop() {
     if (!active) return;
     active = false;
-    spinning = false;
-    xSemaphoreTake(finished, portMAX_DELAY); // the task has drawn its last frame
+    SpinState *st = (SpinState *)state;
+    state = nullptr;
+    st->spinning = false;
+    xSemaphoreTake(st->finished, portMAX_DELAY); // the task has drawn its last frame
+    vSemaphoreDelete(st->finished);
+    delete st;
 }
 
 void showAppLaunch(const String &label) {

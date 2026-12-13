@@ -19,6 +19,7 @@ public:
 
 private:
     bool active = false;
+    void *state = nullptr; // SpinState of this indicator's spinner task (watch UI only)
 };
 
 // Shown the instant an app is launched from a menu, before its own first frame. Names the app
