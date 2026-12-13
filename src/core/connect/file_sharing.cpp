@@ -153,6 +153,20 @@ void FileSharing::createFilename(FS *fs, FileSharing::Message fileMessage) {
     String messageFilename = String(fileMessage.filename);
     String messageFilepath = String(fileMessage.filepath);
 
+    // The sender controls both strings: keep the file name a plain basename and refuse
+    // path traversal, so a peer cannot plant files outside the folder it names.
+    int slash = messageFilename.lastIndexOf('/');
+    if (slash >= 0) messageFilename = messageFilename.substring(slash + 1);
+    if (messageFilename.length() == 0 || messageFilename == ".." || messageFilepath.indexOf("..") >= 0) {
+        Serial.println("Rejected unsafe received path");
+        recvFileName = "";
+        return;
+    }
+    if (messageFilepath.length() > 1 && messageFilepath.endsWith("/"))
+        messageFilepath.remove(messageFilepath.length() - 1);
+    if (!messageFilepath.startsWith("/")) messageFilepath = "/" + messageFilepath;
+    if (messageFilepath == "/") messageFilepath = "";
+
     String filename = messageFilename.substring(0, messageFilename.lastIndexOf("."));
     String ext = messageFilename.substring(messageFilename.lastIndexOf("."));
 
@@ -164,7 +178,7 @@ void FileSharing::createFilename(FS *fs, FileSharing::Message fileMessage) {
     Serial.print("Ext: ");
     Serial.println(ext);
 
-    if (!(*fs).exists(messageFilepath)) (*fs).mkdir(messageFilepath);
+    if (messageFilepath.length() && !(*fs).exists(messageFilepath)) (*fs).mkdir(messageFilepath);
     if ((*fs).exists(messageFilepath + "/" + filename + ext)) {
         int i = 1;
         filename += "_";
