@@ -41,6 +41,8 @@ JSValue native_wifiConnect(JSContext *ctx, JSValue *this_val, int argc, JSValue 
     const char *ssid = JS_ToCString(ctx, argv[0], &ssb);
     int timeout_in_seconds = 10;
     if (argc > 1 && JS_IsNumber(ctx, argv[1])) JS_ToInt32(ctx, &timeout_in_seconds, argv[1]);
+    if (timeout_in_seconds < 1) timeout_in_seconds = 1;
+    if (timeout_in_seconds > 120) timeout_in_seconds = 120;
 
     bool r = false;
     Serial.println(String("Connecting to: ") + (ssid ? ssid : ""));

@@ -388,18 +388,22 @@ JSValue native_drawBitmap(JSContext *ctx, JSValue *this_val, int argc, JSValue *
         );
     }
 
-    // Calculate expected bitmap size
+    // Calculate expected bitmap size (size_t math on validated dimensions: script values can wrap int)
+    if (bitmapWidth <= 0 || bitmapHeight <= 0 || bitmapWidth > 4096 || bitmapHeight > 4096) {
+        return JS_ThrowRangeError(ctx, "%s: width and height must be 1..4096", "drawBitmap");
+    }
+    const size_t bw = (size_t)bitmapWidth, bh = (size_t)bitmapHeight;
     size_t expectedSize;
     bool bpp8 = false;
     if (bpp == 16) {
-        expectedSize = bitmapWidth * bitmapHeight * 2; // 16bpp (RGB565)
+        expectedSize = bw * bh * 2; // 16bpp (RGB565)
     } else if (bpp == 8) {
-        expectedSize = bitmapWidth * bitmapHeight; // 8bpp (RGB332)
+        expectedSize = bw * bh; // 8bpp (RGB332)
         bpp8 = true;
     } else if (bpp == 4) {
-        expectedSize = (bitmapWidth * bitmapHeight + 1) / 2; // 4bpp (2 pixels per byte)
+        expectedSize = (bw * bh + 1) / 2; // 4bpp (2 pixels per byte)
     } else if (bpp == 1) {
-        expectedSize = ((bitmapWidth + 7) / 8) * bitmapHeight; // 1bpp (8 pixels per byte)
+        expectedSize = ((bw + 7) / 8) * bh; // 1bpp (8 pixels per byte)
     } else {
         return JS_ThrowTypeError(ctx, "%s: Unsupported bpp value! Use 16, 8, 4, or 1.", "drawBitmap");
     }
@@ -428,6 +432,10 @@ JSValue native_drawBitmap(JSContext *ctx, JSValue *this_val, int argc, JSValue *
         palette = (uint16_t *)JS_GetTypedArrayBuffer(ctx, &paletteSize, argv[6]);
         if (!palette || paletteSize == 0) {
             return JS_ThrowTypeError(ctx, "%s: Invalid palette! Expected a valid ArrayBuffer.", "drawBitmap");
+        }
+        // the blit indexes the palette with every possible pixel value (2^bpp entries of RGB565)
+        if (paletteSize < ((size_t)1 << bpp) * sizeof(uint16_t)) {
+            return JS_ThrowRangeError(ctx, "%s: palette needs %d entries", "drawBitmap", 1 << bpp);
         }
     }
 

@@ -10,7 +10,7 @@ JSValue native_notifyBlink(JSContext *ctx, JSValue *this_val, int argc, JSValue 
         if (JS_IsNumber(ctx, argv[0])) {
             int d = 0;
             if (JS_ToInt32(ctx, &d, argv[0])) return JS_EXCEPTION;
-            delayMs = (uint32_t)d;
+            delayMs = (uint32_t)(d < 0 ? 0 : (d > 10000 ? 10000 : d)); // bounded: delay() cannot be interrupted
         } else if (JS_IsString(ctx, argv[0])) {
             JSCStringBuf buf;
             const char *s = JS_ToCString(ctx, argv[0], &buf);

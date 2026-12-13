@@ -269,7 +269,8 @@ native_dialogCreateTextViewerScrollToLine(JSContext *ctx, JSValue *this_val, int
     if (area == NULL) return JS_ThrowTypeError(ctx, "TextViewer: does not exist");
     int ln = 0;
     if (argc > 0 && JS_IsNumber(ctx, argv[0])) JS_ToInt32(ctx, &ln, argv[0]);
-    area->scrollToLine(ln);
+    if (ln < 0) ln = 0;
+    area->scrollToLine((size_t)ln);
     return JS_UNDEFINED;
 }
 
@@ -278,7 +279,8 @@ JSValue native_dialogCreateTextViewerGetLine(JSContext *ctx, JSValue *this_val, 
     if (area == NULL) return JS_ThrowTypeError(ctx, "TextViewer: does not exist");
     int ln = 0;
     if (argc > 0 && JS_IsNumber(ctx, argv[0])) JS_ToInt32(ctx, &ln, argv[0]);
-    return JS_NewString(ctx, area->getLine(ln).c_str());
+    if (ln < 0) return JS_NewString(ctx, "");
+    return JS_NewString(ctx, area->getLine((size_t)ln).c_str());
 }
 
 JSValue native_dialogCreateTextViewerGetMaxLines(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
@@ -293,8 +295,10 @@ native_dialogCreateTextViewerGetVisibleText(JSContext *ctx, JSValue *this_val, i
     if (area == NULL) return JS_ThrowTypeError(ctx, "TextViewer: does not exist");
     String visibleText;
     visibleText.reserve(area->getMaxVisibleTextLength());
-    for (size_t i = area->firstVisibleLine; i < area->lastVisibleLine - 1; i++)
-        visibleText += area->linesBuffer[i];
+    // lastVisibleLine is only set by draw(); clamp so an undrawn viewer cannot underflow or overrun.
+    size_t last = area->lastVisibleLine;
+    if (last > area->linesBuffer.size()) last = area->linesBuffer.size();
+    for (size_t i = area->firstVisibleLine; i + 1 < last; i++) visibleText += area->linesBuffer[i];
     return JS_NewString(ctx, visibleText.c_str());
 }
 
@@ -380,6 +384,8 @@ JSValue native_dialogCreateTextViewer(JSContext *ctx, JSValue *this_val, int arg
         if (!JS_IsUndefined(v) && JS_IsBool(v)) indentWrappedLines = JS_ToBool(ctx, v);
     }
 
+    if (fontSize < 1 || fontSize > 4) fontSize = 1;
+    if (width < 8 || height < 8) return JS_ThrowRangeError(ctx, "TextViewer: width and height must be >= 8");
     ScrollableTextArea *area =
         new ScrollableTextArea(fontSize, startX, startY, width, height, false, indentWrappedLines);
     JSCStringBuf sb;

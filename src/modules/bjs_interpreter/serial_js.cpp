@@ -59,7 +59,7 @@ JSValue native_serialReadln(JSContext *ctx, JSValue *this_val, int argc, JSValue
     if (argc > 0 && JS_IsNumber(ctx, argv[0])) {
         int t;
         JS_ToInt32(ctx, &t, argv[0]);
-        maxloops = t;
+        maxloops = t < 0 ? 0 : (t > 600000 ? 600000 : t); // 0..10 min, 1 ms per loop
     }
     Serial.flush();
     while (maxloops) {

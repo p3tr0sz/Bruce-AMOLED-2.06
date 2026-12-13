@@ -161,6 +161,8 @@ JSValue native_subghzTxPulses(JSContext *ctx, JSValue *this_val, int argc, JSVal
         JSValue v = JS_GetPropertyUint32(ctx, argv[0], i);
         int duration = 0;
         JS_ToInt32(ctx, &duration, v);
+        if (duration < -1000000) duration = -1000000; // also avoids negating INT_MIN
+        if (duration > 1000000) duration = 1000000;
 
         if (duration > 0) {
             digitalWrite(_txPin, HIGH);
