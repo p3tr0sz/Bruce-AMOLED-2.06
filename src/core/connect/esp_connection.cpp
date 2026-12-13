@@ -236,7 +236,9 @@ void EspConnection::onDataRecv(const uint8_t *mac, const uint8_t *incomingData, 
     }
 
     memcpy(lastSenderMac, mac, sizeof(lastSenderMac));
-    recvQueue.push_back(recvMessage);
+    portENTER_CRITICAL(&recvMux);
+    if (recvQueue.size() < 32) recvQueue.push_back(recvMessage); // bounded: drop on flood
+    portEXIT_CRITICAL(&recvMux);
 }
 
 void EspConnection::onDataSentStatic(const wifi_tx_info_t *info, esp_now_send_status_t status) {

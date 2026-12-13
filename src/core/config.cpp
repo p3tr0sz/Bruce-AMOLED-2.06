@@ -126,19 +126,19 @@ void BruceConfig::fromFile(bool checkFS) {
     int count = 0;
 
     if (!setting["priColor"].isNull()) {
-        priColor = strtoul(setting["priColor"], nullptr, 16);
+        priColor = setting["priColor"].is<const char *>() ? strtoul(setting["priColor"].as<const char *>(), nullptr, 16) : (uint32_t)setting["priColor"].as<unsigned long>();
     } else {
         count++;
         log_e("Fail");
     }
     if (!setting["secColor"].isNull()) {
-        secColor = strtoul(setting["secColor"], nullptr, 16);
+        secColor = setting["secColor"].is<const char *>() ? strtoul(setting["secColor"].as<const char *>(), nullptr, 16) : (uint32_t)setting["secColor"].as<unsigned long>();
     } else {
         count++;
         log_e("Fail");
     }
     if (!setting["bgColor"].isNull()) {
-        bgColor = strtoul(setting["bgColor"], nullptr, 16);
+        bgColor = setting["bgColor"].is<const char *>() ? strtoul(setting["bgColor"].as<const char *>(), nullptr, 16) : (uint32_t)setting["bgColor"].as<unsigned long>();
     } else {
         count++;
         log_e("Fail");
@@ -231,7 +231,7 @@ void BruceConfig::fromFile(bool checkFS) {
         log_e("Fail");
     }
     if (!setting["ledColor"].isNull()) {
-        ledColor = strtoul(setting["ledColor"], nullptr, 16);
+        ledColor = setting["ledColor"].is<const char *>() ? strtoul(setting["ledColor"].as<const char *>(), nullptr, 16) : (uint32_t)setting["ledColor"].as<unsigned long>();
     } else {
         count++;
         log_e("Fail");
@@ -936,18 +936,6 @@ bool BruceConfig::isValidWebUISession(const String &token) {
         return false; // Token not found
     }
 
-    // Check if token is already at the end (most recent position)
-    if (it == webUISessions.end() - 1) {
-        return true; // Already most recent, no changes needed
-    }
-
-    // Move token to end and save
-    webUISessions.erase(it);
-    webUISessions.push_back(token);
-
-    // Limit to maximum 10 sessions
-    if (webUISessions.size() > 10) { webUISessions.erase(webUISessions.begin()); }
-
-    saveFile();
+    // Sessions are validated read-only: no reordering / config rewrite from the network task
     return true;
 }

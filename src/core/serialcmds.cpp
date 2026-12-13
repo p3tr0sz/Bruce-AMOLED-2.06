@@ -11,6 +11,7 @@ TaskHandle_t serialcmdsTaskHandle;
 
 struct CmdPacket {
     char text[512]; // command size
+    bool wantReply;
 };
 bool parseSerialCommand(const String &command, bool waitForResponse) {
     if (!cmdQueue || !rspQueue) {
@@ -19,6 +20,12 @@ bool parseSerialCommand(const String &command, bool waitForResponse) {
     }
     CmdPacket packet;
     memset(&packet, 0, sizeof(packet));
+    if (command.length() >= sizeof(packet.text)) {
+        Serial.println("Command too long");
+        return false;
+    }
+    packet.wantReply = waitForResponse;
+    if (waitForResponse) xQueueReset(rspQueue); // drop stale replies
     strncpy(packet.text, command.c_str(), sizeof(packet.text) - 1);
 
     // Enqueue the command packet for processing
@@ -39,7 +46,7 @@ void handleSerialCommands(SerialCli &serialCli) {
     if (cmdQueue && rspQueue) {
         if (xQueueReceive(cmdQueue, &packet, 0) == pdTRUE) {
             bool result = serialCli.parse(String(packet.text));
-            xQueueSend(rspQueue, &result, 0);
+            if (packet.wantReply) xQueueSend(rspQueue, &result, 0);
             Serial.println("COMMAND: " + String(packet.text));
             Serial.printf("[CLI] Result: %s\n", result ? "TRUE" : "FALSE");
         }

@@ -347,7 +347,12 @@ uint32_t displayCallback(cmd *c) {
         if (tft.getLogging()) serialDevice->println("Display: Logging tft is ACTIVATED");
         else serialDevice->println("Display: Logging tft is DEACTIVATED");
     } else if (opt == "dump") {
-        uint8_t binData[MAX_LOG_ENTRIES * MAX_LOG_SIZE];
+        uint8_t *binData = psramFound() ? (uint8_t *)ps_malloc(MAX_LOG_ENTRIES * MAX_LOG_SIZE)
+                                        : (uint8_t *)malloc(MAX_LOG_ENTRIES * MAX_LOG_SIZE);
+        if (!binData) {
+            serialDevice->println("Display: out of memory");
+            return false;
+        }
         size_t binSize = 0;
         tft.getBinLog(binData, binSize);
 
@@ -358,6 +363,7 @@ uint32_t displayCallback(cmd *c) {
             serialDevice->printf("%02X ", binData[i]);
         }
         serialDevice->println("\n[End of Dump]");
+        free(binData);
     } else if (opt == "info") {
         serialDevice->println(
             TFT_WIDTH + String("x") + TFT_HEIGHT + String("x") + bruceConfigPins.rotation

@@ -66,7 +66,7 @@ void FileSharing::receiveFile() {
     padprintln("Waiting...");
 
     recvFileName = "";
-    recvQueue = {};
+    clearRecv();
     recvStatus = CONNECTING;
 
     if (!beginEspnow()) return;
@@ -85,9 +85,8 @@ void FileSharing::receiveFile() {
             break;
         }
 
-        if (!recvQueue.empty()) {
-            Message recvFileMessage = recvQueue.front();
-            recvQueue.erase(recvQueue.begin());
+        Message recvFileMessage;
+        if (popRecv(recvFileMessage)) {
 
             progressHandler(recvFileMessage.bytesSent, recvFileMessage.totalBytes, "Receiving...");
 

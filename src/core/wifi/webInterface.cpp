@@ -232,27 +232,33 @@ void handleUpload(
             String fullPath = uploadFolder + "/" + relativePath;
             String dirPath = fullPath.substring(0, fullPath.lastIndexOf("/"));
             if (dirPath.length() > 0) { createDirRecursive(dirPath, _webFS); }
-        RETRY:
             request->_tempFile = _webFS.open(uploadFolder + "/" + filename, "w");
             if (!request->_tempFile) {
-                // Serial.println("Failed to open file for writing: " + uploadFolder + "/" + filename);
-                goto RETRY;
+                // mark the request as failed (freed by the request destructor)
+                if (!request->_tempObject) request->_tempObject = malloc(1);
+                return;
             }
         }
+
+        if (request->_tempObject) return; // earlier failure on this request
 
         if (len) {
             if (request->hasArg("password")) {
                 // encryption requested
-                static int chunck_no = 0;
-                if (chunck_no != 0) {
+                if (index != 0 || !final) {
                     // TODO: handle multiple chunks
-                    request->send(404, "text/html", "file is too big");
+                    if (!request->_tempObject) request->_tempObject = malloc(1);
                     return;
-                } else chunck_no += 1;
+                }
                 String enc_password = request->arg("password");
-                String plaintext = String((char *)data).substring(0, len);
+                String plaintext;
+                plaintext.reserve(len);
+                plaintext.concat((const char *)data, len);
                 String cyphertxt = encryptString(plaintext, enc_password);
-                if (cyphertxt == "") { return; }
+                if (cyphertxt == "") {
+                    if (!request->_tempObject) request->_tempObject = malloc(1);
+                    return;
+                }
                 if (request->_tempFile)
                     request->_tempFile.write((const uint8_t *)cyphertxt.c_str(), cyphertxt.length());
             } else {
@@ -348,8 +354,8 @@ void serveWebUIFile(
 ) {
     AsyncWebServerResponse *response = nullptr;
     FS *fs = NULL;
-    if (setupSdCard()) {
-        if (SD.exists("/BruceWebUI/" + filename)) fs = &SD;
+    if (sdcardMounted && SD.exists("/BruceWebUI/" + filename)) {
+        fs = &SD;
     } else if (LittleFS.exists("/BruceWebUI/" + filename)) {
         fs = &LittleFS;
     }
@@ -415,7 +421,7 @@ void configureWebServer() {
                 String token = generateToken();
                 AsyncWebServerResponse *response = request->beginResponse(302);
                 response->addHeader("Location", "/");
-                response->addHeader("Set-Cookie", "BRUCESESSION=" + token + "; Path=/; HttpOnly");
+                response->addHeader("Set-Cookie", "BRUCESESSION=" + token + "; Path=/; HttpOnly; SameSite=Strict");
                 request->send(response);
                 bruceConfig.addWebUISession(token);
                 return;
@@ -556,6 +562,8 @@ void configureWebServer() {
                 int time;
                 if (cmnd.endsWith("0")) time = cmnd.substring(cmnd.lastIndexOf(' ')).toInt();
                 else time = 10;
+                if (time < 0) time = 0;
+                if (time > 10000) time = 10000; // clamp: this blocks the network task
                 auto tmp = millis() + time;
                 while (tmp > millis()) {
                     AnyKeyPress = true;
@@ -720,7 +728,10 @@ void configureWebServer() {
     server->on(
         "/upload",
         HTTP_POST,
-        [](AsyncWebServerRequest *request) { request->send(200, "text/plain", "File upload completed"); },
+        [](AsyncWebServerRequest *request) {
+            if (request->_tempObject) request->send(500, "text/plain", "File upload failed");
+            else request->send(200, "text/plain", "File upload completed");
+        },
         handleUpload
     );
 

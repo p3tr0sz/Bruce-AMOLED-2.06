@@ -58,7 +58,7 @@ uint32_t webuiCallback(cmd *c) {
     Argument arg = cmd.getArgument("noAp");
     bool noAp = arg.isSet();
 
-    serialDevice->println(String("Starting Web UI ") + !noAp ? "AP" : "STA");
+    serialDevice->println(String("Starting Web UI ") + (!noAp ? "AP" : "STA"));
     serialDevice->println("Press ESC to quit");
     startWebUi(!noAp); // MEMO: will quit when check(EscPress)
 

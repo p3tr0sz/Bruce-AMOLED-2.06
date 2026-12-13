@@ -27,7 +27,9 @@ static uint32_t jsCallback(cmd *c) {
             fileSize = strFileSize.toInt();
         }
 
+        if (fileSize < 0 || fileSize > 4 * 1024 * 1024) return false;
         char *txt = _readFileFromSerial(fileSize + 2);
+        if (!txt) return false;
         return run_bjs_script_headless(txt);
     }
 

@@ -1,3 +1,4 @@
+#include "helpers.h"
 #include "sound_commands.h"
 #include "core/sd_functions.h"
 #include "modules/others/audio.h"
@@ -16,8 +17,8 @@ uint32_t toneCallback(cmd *c) {
     bool soundEnabled = bruceConfig.soundEnabled;
     bruceConfig.soundEnabled = true;
 
-    unsigned long frequency = std::stoul(strFreq.c_str());
-    unsigned long duration = std::stoul(strDur.c_str());
+    unsigned long frequency = bruceParseUll(strFreq.c_str());
+    unsigned long duration = bruceParseUll(strDur.c_str());
 
     serialDevice->println((int)500UL);
     serialDevice->println((int)frequency);

@@ -50,13 +50,31 @@ public:
     static void onDataRecvStatic(const esp_now_recv_info_t *info, const uint8_t *incomingData, int len);
 
 protected:
-    Status recvStatus = WAITING;
-    Status sendStatus = WAITING;
+    volatile Status recvStatus = WAITING;
+    volatile Status sendStatus = WAITING;
     uint8_t dstAddress[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     uint8_t lastSenderMac[6] = {0};
     uint8_t broadcastAddress[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     bool hasAuthorizedPeer = false;
     std::vector<Message> recvQueue;
+    portMUX_TYPE recvMux = portMUX_INITIALIZER_UNLOCKED;
+    // Thread-safe access to recvQueue (producer: ESP-NOW callback, consumer: main loop)
+    bool popRecv(Message &out) {
+        bool ok = false;
+        portENTER_CRITICAL(&recvMux);
+        if (!recvQueue.empty()) {
+            out = recvQueue.front();
+            recvQueue.erase(recvQueue.begin());
+            ok = true;
+        }
+        portEXIT_CRITICAL(&recvMux);
+        return ok;
+    }
+    void clearRecv() {
+        portENTER_CRITICAL(&recvMux);
+        recvQueue.clear();
+        portEXIT_CRITICAL(&recvMux);
+    }
 
     bool beginSend();
     bool beginEspnow();

@@ -1,3 +1,4 @@
+#include "helpers.h"
 #include "screen_commands.h"
 #include "core/settings.h"
 #include "core/utils.h" // time
@@ -66,7 +67,7 @@ uint32_t hexColorCallback(cmd *c) {
         return false;
     }
 
-    uint32_t value = static_cast<uint32_t>(std::stoul(strValue.c_str(), nullptr, 16));
+    uint32_t value = static_cast<uint32_t>(bruceParseUll(strValue.c_str(), 16));
 
     if (value > 0xFFFFFF) {
         serialDevice->println("Invalid color: " + strValue);

@@ -63,7 +63,7 @@ void EspSerialCmd::receiveCommands() {
     padprintln("Waiting...");
 
     recvCommand = "";
-    recvQueue.clear();
+    clearRecv();
     recvStatus = CONNECTING;
     hasAuthorizedPeer = false;
     Message recvMessage;
@@ -123,9 +123,7 @@ void EspSerialCmd::receiveCommands() {
             recvStatus = WAITING;
         }
 
-        if (!recvQueue.empty()) {
-            recvMessage = recvQueue.front();
-            recvQueue.erase(recvQueue.begin());
+        if (popRecv(recvMessage)) {
 
             size_t safeLen = std::min<size_t>(recvMessage.dataSize, ESP_DATA_SIZE - 1);
             recvCommand = String(recvMessage.data).substring(0, safeLen);

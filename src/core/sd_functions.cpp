@@ -199,7 +199,7 @@ bool renameFile(FS fs, String path, String filename) {
 ** Function name: copyToFs
 ** Description:   copy file from SD or LittleFS to LittleFS or SD
 ***************************************************************************************/
-bool copyToFs(FS from, FS to, String path, bool draw) {
+bool copyToFs(FS &from, FS &to, String path, bool draw) {
     // Using Global Buffer
     bool result = false;
     if (!sdcardMounted) {
@@ -225,23 +225,30 @@ bool copyToFs(FS from, FS to, String path, bool draw) {
     }
     path = path.substring(path.lastIndexOf('/'));
     if (!path.startsWith("/")) path = "/" + path;
+    if (&to == &LittleFS && (LittleFS.totalBytes() - LittleFS.usedBytes()) < (size_t)source.size()) {
+        source.close();
+        displayError("Not enought space", true);
+        return false;
+    }
     File dest = to.open(path, FILE_WRITE);
     if (!dest) {
         Serial.println("Fail creating destination file");
         return false;
     }
     size_t bytesRead;
-    int tot = source.size();
-    int prog = 0;
+    size_t tot = source.size();
+    size_t prog = 0;
+    if (tot == 0) tot = 1; // avoid div by zero for empty files (prog==tot check below handles it)
 
-    if (&to == &LittleFS && (LittleFS.totalBytes() - LittleFS.usedBytes()) < tot) {
-        displayError("Not enought space", true);
-        return false;
-    }
     const int bufSize = 1024;
     // heap-allocated (not stack) to keep this buffer off the task stack; freed before
     // every return below
     uint8_t *buff = (uint8_t *)malloc(bufSize);
+    if (!buff) {
+        source.close();
+        dest.close();
+        return false;
+    }
     // tft.drawRect(5,tftHeight-12, (tftWidth-10), 9, bruceConfig.priColor);
     while ((bytesRead = source.read(buff, bufSize)) > 0) {
         if (dest.write(buff, bytesRead) != bytesRead) {
@@ -253,7 +260,7 @@ bool copyToFs(FS from, FS to, String path, bool draw) {
             return false;
         } else {
             prog += bytesRead;
-            float rad = 360 * prog / tot;
+            float rad = 360.0f * prog / tot;
             if (draw)
                 tft.drawArc(
                     tftWidth / 2,
@@ -268,7 +275,7 @@ bool copyToFs(FS from, FS to, String path, bool draw) {
                 );
         }
     }
-    if (prog == tot) result = true;
+    if (prog == tot || (prog == 0 && source.size() == 0)) result = true;
     else {
         displayError("Fail Copying File", true);
         free(buff);
@@ -311,7 +318,15 @@ bool pasteFile(FS fs, String path) {
     }
 
     // Criar o arquivo de destino
-    File destFile = fs.open(path + "/" + fileToCopy.substring(fileToCopy.lastIndexOf('/') + 1), FILE_WRITE);
+    String destPath = path + "/" + fileToCopy.substring(fileToCopy.lastIndexOf('/') + 1);
+    if (destPath.startsWith("//")) destPath = destPath.substring(1);
+    if (destPath == fileToCopy) {
+        // pasting into the source folder would truncate the source
+        sourceFile.close();
+        displayRedStripe("Same file");
+        return false;
+    }
+    File destFile = fs.open(destPath, FILE_WRITE);
     if (!destFile) {
         // Serial.println("Falha ao criar o arquivo de destino");
         sourceFile.close();
@@ -473,21 +488,29 @@ size_t getFileSize(FS &fs, String filepath) {
 
 String md5File(FS &fs, const String &filepath) {
     if (!fs.exists(filepath)) return "";
-    String txt = readSmallFile(fs, filepath);
+    File f = fs.open(filepath, FILE_READ);
+    if (!f || f.isDirectory()) return "";
     MD5Builder md5;
     md5.begin();
-    md5.add(txt);
+    uint8_t chunk[512];
+    int n;
+    while ((n = f.read(chunk, sizeof(chunk))) > 0) md5.add(chunk, n);
+    f.close();
     md5.calculate();
     return (md5.toString());
 }
 
 String crc32File(FS &fs, const String &filepath) {
     if (!fs.exists(filepath)) return "";
-    String txt = readSmallFile(fs, filepath);
+    File f = fs.open(filepath, FILE_READ);
+    if (!f || f.isDirectory()) return "";
     // derived from
     // https://techoverflow.net/2022/08/05/how-to-compute-crc32-with-ethernet-polynomial-0x04c11db7-on-esp32-crc-h/
-    uint32_t romCRC =
-        (~esp_rom_crc32_le((uint32_t)~(0xffffffff), (const uint8_t *)txt.c_str(), txt.length())) ^ 0xffffffff;
+    uint32_t romCRC = 0;
+    uint8_t chunk[512];
+    int n;
+    while ((n = f.read(chunk, sizeof(chunk))) > 0) romCRC = esp_rom_crc32_le(romCRC, chunk, n);
+    f.close();
 
     char s[18] = {0};
     char crcBytes[4] = {0};
@@ -705,7 +728,11 @@ String loopSD(FS &fs, bool filePicker, const String &allowed_ext, String rootPat
                     {"New Folder", [=, &fs]() { createFolder(fs, Folder); }},
                     {"Rename",
                      [=, &fs]() {
-                         renameFile(fs, Folder + fileList[index].filename, fileList[index].filename);
+                         renameFile(
+                             fs,
+                             Folder + (Folder == "/" ? "" : "/") + fileList[index].filename,
+                             fileList[index].filename
+                         );
                      }},
                     {"Delete", [=, &fs]() { deleteFromSd(fs, Folder + "/" + fileList[index].filename); }},
                     {"Close Menu", [&]() { yield(); }},
@@ -915,8 +942,7 @@ bool checkLittleFsSizeNM() { return (LittleFS.totalBytes() - LittleFS.usedBytes(
 bool getFsStorage(FS *&fs) {
     // don't try to mount SD Card if not previously mounted
     if (sdcardMounted) fs = &SD;
-    else if (checkLittleFsSize()) fs = &LittleFS;
-    else return false;
+    else fs = &LittleFS; // still usable for reads/deletes when nearly full
 
     return true;
 }

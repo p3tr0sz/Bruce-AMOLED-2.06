@@ -108,32 +108,20 @@ String readDecryptedFile(FS &fs, String filepath) {
     String cypertextDataDec = "";
     cypertextDataDec.reserve(cypertextData.length());
 
-    uint8_t decimal = 0;
-    char temp[3]; // Temporary storage for each hex pair
 
-    for (int i = 0; i < cypertextData.length(); i += 3) {
-        // Converts two characters hex to a single byte
-
-        uint8_t highNibble = hexCharToDecimal(cypertextData[i]);
-        uint8_t lowNibble = hexCharToDecimal(cypertextData[i + 1]);
-        decimal = (highNibble << 4) | lowNibble;
-
-        // Serial.println((char) decimal);
-
-        // cypertextDataDec += decimal;
-        // cypertextDataDec_index += 1;
-
-        // temp[0] = cypertextData[i];        // First hex nibble
-        // temp[1] = cypertextData[i + 1];    // Second hex nibble
-        // temp[2] = '\0';                // Null-terminate the string
-
-        // Convert the hex pair to a byte (char)
-        // char decimal = (char) strtol(temp, NULL, 16);
-        /*
-        cypertextDataDec[i/3] = decimal;
-        */
+    // Tokenize on whitespace; tolerate legacy one-digit tokens (older versions did not zero pad)
+    int pos = 0;
+    int len = cypertextData.length();
+    while (pos < len) {
+        while (pos < len && cypertextData[pos] == ' ') pos++;
+        if (pos >= len) break;
+        int start = pos;
+        while (pos < len && cypertextData[pos] != ' ') pos++;
+        int tokLen = pos - start;
+        if (tokLen < 1 || tokLen > 2) continue;
+        uint8_t decimal = hexCharToDecimal(cypertextData[start]);
+        if (tokLen == 2) decimal = (decimal << 4) | hexCharToDecimal(cypertextData[start + 1]);
         cypertextDataDec += (char)decimal;
-        // Serial.println(decimal);
     }
 
     // Serial.println(cachedPassword);
@@ -159,7 +147,11 @@ String encryptString(String &plaintext, const String &password_str) {
     String dataStr = xorEncryptDecryptMD5(plaintext, password_str, 10);
     String dataStrHex = "";
 
-    for (size_t i = 0; i < dataStr.length(); i++) dataStrHex += String(dataStr[i], HEX) + " ";
+    for (size_t i = 0; i < dataStr.length(); i++) {
+        char hx[4];
+        snprintf(hx, sizeof(hx), "%02X ", (uint8_t)dataStr[i]);
+        dataStrHex += hx;
+    }
     dataStrHex.toUpperCase();
     dataStrHex.trim();
 

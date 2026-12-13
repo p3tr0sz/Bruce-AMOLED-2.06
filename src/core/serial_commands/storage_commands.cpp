@@ -152,11 +152,20 @@ uint32_t writeCallback(cmd *c) {
     FS *fs;
     if (!getFsStorage(fs)) return false;
 
+    if (fileSize < 0 || fileSize > 4 * 1024 * 1024) return false;
+
     char *txt = _readFileFromSerial(fileSize + 2);
-    if (strlen(txt) == 0) return false;
+    if (!txt) return false;
+    if (strlen(txt) == 0) {
+        free(txt);
+        return false;
+    }
 
     File f = fs->open(filepath, FILE_WRITE, true);
-    if (!f) return false;
+    if (!f) {
+        free(txt);
+        return false;
+    }
 
     f.write((const uint8_t *)txt, strlen(txt));
     f.close();
@@ -549,9 +558,12 @@ uint32_t ymodemReceiveCallback(cmd *c) {
             // Block 0 contains filename and size info - parse it
             // Format: filename\0size_as_string\0...
             char *filename = (char *)blockBuffer;
-            char *sizeStr = filename + strlen(filename) + 1;
-
-            if (strlen(sizeStr) > 0) { expectedFileSize = atol(sizeStr); }
+            char *nul1 = (char *)memchr(filename, '\0', 128);
+            if (nul1 && (nul1 + 1) < filename + 128) {
+                char *sizeStr = nul1 + 1;
+                char *nul2 = (char *)memchr(sizeStr, '\0', filename + 128 - sizeStr);
+                if (nul2 && nul2 > sizeStr) { expectedFileSize = atol(sizeStr); }
+            }
 
 #ifdef YMODEM_LOGGING_ENABLED
             logYmodem("YModem: Header block received, file size: " + String(expectedFileSize));

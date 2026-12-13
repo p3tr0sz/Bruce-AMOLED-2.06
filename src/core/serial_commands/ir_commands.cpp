@@ -28,7 +28,10 @@ uint32_t irRxCallback(cmd *c) {
 
     serialDevice->println("Waiting for signal...");
     String r = i->loop_headless(10); // 10s timeout
-    if (r.length() == 0) return false;
+    if (r.length() == 0) {
+        delete i;
+        return false;
+    }
 
     serialDevice->println(r);
     delete i;
@@ -133,9 +136,13 @@ uint32_t irTxBufferCallback(cmd *c) {
     if (!(_setupPsramFs())) return false;
 
     char *txt = _readFileFromSerial();
+    if (!txt) return false;
     String tmpfilepath = "/tmpramfile"; // TODO: Change to use char *txt directly
     File f = PSRamFS.open(tmpfilepath, FILE_WRITE);
-    if (!f) return false;
+    if (!f) {
+        free(txt);
+        return false;
+    }
 
     f.write((const uint8_t *)txt, strlen(txt));
     f.close();
