@@ -50,6 +50,24 @@ struct LaSession {
 
 static LaSession laSession;
 
+// laSession is used by the on-screen tool (main task) and by the "wire la ..." CLI commands
+// (serialcmds task). The screen tool holds this lock for its whole session; CLI entry points
+// only try it and answer "busy" instead of freeing buffers the viewer is reading.
+static SemaphoreHandle_t laLockHandle() {
+    static SemaphoreHandle_t m = xSemaphoreCreateRecursiveMutex();
+    return m;
+}
+struct LaLock {
+    SemaphoreHandle_t m;
+    bool ok;
+    explicit LaLock(TickType_t wait) : m(laLockHandle()), ok(false) {
+        if (m) ok = xSemaphoreTakeRecursive(m, wait) == pdTRUE;
+    }
+    ~LaLock() {
+        if (ok) xSemaphoreGiveRecursive(m);
+    }
+};
+
 /*********************************************************************
 **  Formatting helpers
 **********************************************************************/
@@ -450,6 +468,7 @@ static int8_t la_pick_pin(const char *title, int8_t current) {
 static void la_pins_menu();
 
 void logic_analyzer_setup() {
+    LaLock lock(portMAX_DELAY);
     returnToMenu = false;
     while (!returnToMenu) {
         LaSession &s = laSession;
@@ -513,6 +532,8 @@ static void la_pins_menu() {
 **  Serial-command primitives (wire la ...), see wire_tools.h
 **********************************************************************/
 String wire_la_capture(uint32_t resHz, uint32_t depth, int8_t p1, int8_t p2, int8_t p3, int8_t p4) {
+    LaLock lock(0);
+    if (!lock.ok) return "ERR: busy";
     LaSession &s = laSession;
     if (resHz < 20000 || resHz > LA_CLK_HZ || LA_CLK_HZ % resHz != 0)
         return "ERR: res must divide 80000000 (20000..80000000)";
@@ -549,6 +570,11 @@ String wire_la_capture(uint32_t resHz, uint32_t depth, int8_t p1, int8_t p2, int
 }
 
 void wire_la_dump() {
+    LaLock lock(0);
+    if (!lock.ok) {
+        serialDevice->println("ERR: busy");
+        return;
+    }
     LaSession &s = laSession;
     if (!s.valid) {
         serialDevice->println("ERR: no capture");
@@ -565,6 +591,8 @@ void wire_la_dump() {
 }
 
 String wire_la_status() {
+    LaLock lock(0);
+    if (!lock.ok) return "ERR: busy";
     LaSession &s = laSession;
     String out = "OK res=" + String(s.resolution) + " depth=" + String(s.depth) + " ch=" + String(s.nch) + " pins=";
     for (uint8_t c = 0; c < s.nch; c++) out += (c ? "," : "") + String(s.pins[c]);
@@ -585,6 +613,8 @@ bool wire_la_sump_stream(
     Print &out
 ) {
     if (nSamples == 0 || rate <= 0) return false;
+    LaLock lock(pdMS_TO_TICKS(2000));
+    if (!lock.ok) return false;
     LaSession req = laSession;
     req.resolution = resolutionHz;
     if (!la_run_capture(req)) return false;
