@@ -25,12 +25,25 @@ namespace {
 
 void firmwareMain() {
     sim::markFirmwareThread();
-    setup();
+    try {
+        setup();
+    } catch (sim::Unavailable &) {
+        fprintf(stderr, "[sim] a stubbed feature was reached during setup(); continuing to loop()\n");
+    } catch (...) {
+        fprintf(stderr, "[sim] setup() ended its task\n");
+        fflush(nullptr);
+        _exit(2);
+    }
     for (;;) {
         try {
             loop();
         } catch (sim::Unavailable &) {
             // a stubbed feature was opened: back to the main menu
+        } catch (...) {
+            // vTaskDelete(NULL) on the loop task: on hardware the loop would simply stop
+            fprintf(stderr, "[sim] loop task ended\n");
+            fflush(nullptr);
+            _exit(2);
         }
     }
 }
@@ -59,6 +72,7 @@ void pressBoot(bool down) { sim::gpioDrive(sim::kBootPin, down ? LOW : HIGH); }
 struct Script {
     std::vector<std::vector<std::string>> cmds;
     size_t pc = 0;
+    bool failed = false; // a command could not be carried out: the run must not exit 0
     uint64_t resumeAt = 0;
     int pendingRelease = 0; // 1 = touch, 2 = boot, 3 = pwr
     // A swipe in progress: the finger travels from (sx0, sy0) to (sx1, sy1).
@@ -137,9 +151,14 @@ struct Script {
         else if (op == "charging") sim::pmu.charging = arg(1, 1) != 0;
         else if (op == "corners") sim::opt.cornerMode = arg(1, 1);
         else if (op == "strict") sim::panel().strict = arg(1, 1) != 0;
-        else if (op == "shot") screenshot(frame, c.size() > 1 ? c[1] : "screenshot.png");
+        else if (op == "shot") {
+            if (!screenshot(frame, c.size() > 1 ? c[1] : "screenshot.png")) failed = true;
+        }
         else if (op == "quit") return false;
-        else fprintf(stderr, "[sim] script: unknown command '%s'\n", op.c_str());
+        else {
+            fprintf(stderr, "[sim] script: unknown command '%s'\n", op.c_str());
+            failed = true;
+        }
         return true;
     }
 };
@@ -169,7 +188,13 @@ int main(int argc, char **argv) {
     Script script;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
-        auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
+        auto next = [&]() -> std::string {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "bruce-sim: option %s needs a value\n", a.c_str());
+                exit(2);
+            }
+            return argv[++i];
+        };
         if (a == "--data") sim::opt.dataDir = next();
         else if (a == "--scale") sim::opt.scale = (float)atof(next().c_str());
         else if (a == "--corners") sim::opt.cornerMode = atoi(next().c_str());
@@ -306,5 +331,5 @@ int main(int argc, char **argv) {
     }
     sim::exiting = true;
     fflush(nullptr);
-    _exit(0); // firmware threads are still running; do not run their destructors
+    _exit(script.failed ? 1 : 0); // firmware threads are still running; do not run their destructors
 }

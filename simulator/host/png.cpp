@@ -21,14 +21,14 @@ void be32(std::vector<uint8_t> &v, uint32_t x) {
     v.push_back(x >> 8);
     v.push_back(x);
 }
-void chunk(FILE *f, const char *type, const std::vector<uint8_t> &body) {
+bool chunk(FILE *f, const char *type, const std::vector<uint8_t> &body) {
     std::vector<uint8_t> out;
     be32(out, (uint32_t)body.size());
     out.insert(out.end(), type, type + 4);
     out.insert(out.end(), body.begin(), body.end());
     uint32_t c = crc(out.data() + 4, out.size() - 4) ^ 0xFFFFFFFFu;
     be32(out, c);
-    fwrite(out.data(), 1, out.size(), f);
+    return fwrite(out.data(), 1, out.size(), f) == out.size();
 }
 } // namespace
 
@@ -38,13 +38,13 @@ bool writePng(const std::string &path, const uint32_t *argb, int w, int h) {
     FILE *f = fopen(path.c_str(), "wb");
     if (!f) return false;
     static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    fwrite(sig, 1, 8, f);
+    bool ok = fwrite(sig, 1, 8, f) == 8;
 
     std::vector<uint8_t> ihdr;
     be32(ihdr, (uint32_t)w);
     be32(ihdr, (uint32_t)h);
     ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0}); // 8-bit RGB
-    chunk(f, "IHDR", ihdr);
+    ok = chunk(f, "IHDR", ihdr) && ok;
 
     std::vector<uint8_t> raw;
     raw.reserve((size_t)h * (w * 3 + 1));
@@ -76,7 +76,8 @@ bool writePng(const std::string &path, const uint32_t *argb, int w, int h) {
         pos += n;
     }
     be32(z, (b << 16) | a);
-    chunk(f, "IDAT", z);
-    chunk(f, "IEND", {});
-    return fclose(f) == 0;
+    ok = chunk(f, "IDAT", z) && ok;
+    ok = chunk(f, "IEND", {}) && ok;
+    bool closed = fclose(f) == 0;
+    return ok && closed;
 }

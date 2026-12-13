@@ -38,6 +38,11 @@ bool Panel::insideGlass(int x, int y) const {
 
 void Panel::command(uint8_t c) {
     std::lock_guard<std::mutex> lk(_m);
+    if (c == RAMWRC && _writing) { // "write continue": the same window keeps filling
+        _cmd = c;
+        _params.clear();
+        return;
+    }
     finishWrite();
     _cmd = c;
     _params.clear();
@@ -178,7 +183,7 @@ Panel::Stats Panel::stats() {
 bool Panel::render(uint32_t *argb, int cornerMode, bool force) {
     std::lock_guard<std::mutex> lk(_m);
     if (!_dirty && !force && cornerMode == _lastCornerMode) return false;
-    _dirty = false;
+    if (!force) _dirty = false; // a screenshot must not hide the change from the window
     _lastCornerMode = cornerMode;
     const bool lit = _displayOn && !_sleeping;
     // AMOLED: brightness scales emitted light, black stays black.

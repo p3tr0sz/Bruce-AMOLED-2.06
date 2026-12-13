@@ -165,11 +165,11 @@ set(FW_SOURCES
   ${FW}/src/modules/ble_api/services/BLESerialService.cpp
   ${FW}/src/modules/ble_api/services/BatteryService.cpp
 )
-file(GLOB FW_MENUS ${FW}/src/core/menu_items/*.cpp)
+file(GLOB FW_MENUS CONFIGURE_DEPENDS ${FW}/src/core/menu_items/*.cpp)
 list(APPEND FW_SOURCES ${FW_MENUS})
 
-file(GLOB HOST_SOURCES ${SIM}/host/*.cpp)
-file(GLOB STUB_SOURCES ${SIM}/stubs/*.cpp)
+file(GLOB HOST_SOURCES CONFIGURE_DEPENDS ${SIM}/host/*.cpp)
+file(GLOB STUB_SOURCES CONFIGURE_DEPENDS ${SIM}/stubs/*.cpp)
 
 add_executable(bruce-sim ${FW_SOURCES} ${HOST_SOURCES} ${STUB_SOURCES})
 target_include_directories(bruce-sim PRIVATE ${SHIM_INCLUDES} ${FW_INCLUDES} ${DEP_INCLUDES} ${SDL2_INCLUDE_DIRS})

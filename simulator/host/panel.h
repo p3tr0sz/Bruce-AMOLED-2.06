@@ -4,6 +4,7 @@
 // CO5300 driver issues MIPI DCS commands (CASET / PASET / RAMWR / ...) on a
 // fake QSPI bus (Arduino_ESP32QSPI.h) which forwards them here.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -30,7 +31,7 @@ public:
     bool render(uint32_t *argb, int cornerMode, bool force);
     bool insideGlass(int x, int y) const;
 
-    bool strict = true; // model the "window must be >1 row and fully written" quirk
+    std::atomic<bool> strict{true}; // model the "window must be >1 row and fully written" quirk
     struct Stats {
         uint64_t writes = 0, droppedOneRow = 0, droppedPartial = 0;
     };

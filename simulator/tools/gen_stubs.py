@@ -27,7 +27,7 @@ SKIP = re.compile(
 
 
 def nm(args, files):
-    out = subprocess.run(["nm"] + args + files, capture_output=True, text=True).stdout
+    out = subprocess.run(["nm"] + args + files, capture_output=True, text=True, check=True).stdout
     names = set()
     for line in out.splitlines():
         parts = line.split()

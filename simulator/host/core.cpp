@@ -63,6 +63,11 @@ void setArgv(char **argv) { savedArgv = argv; }
 void restart() {
     fprintf(stderr, "[sim] ESP.restart()\n");
     fflush(nullptr);
+    // A scripted headless run must not replay itself forever: a restart ends it, with its own code
+    if (opt.headless) {
+        fprintf(stderr, "[sim] restart in a headless run: stopping (exit 3)\n");
+        _exit(3);
+    }
     if (savedArgv) execv(savedArgv[0], savedArgv);
     _exit(0);
 }
@@ -147,7 +152,7 @@ esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause(void) { return ESP_SLEEP_WAK
 void esp_deep_sleep_start(void) {
     fprintf(stderr, "[sim] deep sleep requested - exiting\n");
     fflush(nullptr);
-    _exit(0);
+    _exit(sim::opt.headless ? 4 : 0);
 }
 esp_err_t esp_light_sleep_start(void) { return ESP_OK; }
 
