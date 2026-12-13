@@ -7,6 +7,25 @@
 AUXILIARY FUNCTIONS TO CREATE THE JSONS
 */
 
+
+// One recursive lock for the log ring, the image table and the async-serial queue:
+// the UI task writes them while the serial and web tasks read, stop or free them.
+namespace {
+SemaphoreHandle_t loggerLock() {
+    static SemaphoreHandle_t m = xSemaphoreCreateRecursiveMutex();
+    return m;
+}
+struct LoggerGuard {
+    SemaphoreHandle_t m;
+    LoggerGuard() : m(loggerLock()) {
+        if (m) xSemaphoreTakeRecursive(m, portMAX_DELAY);
+    }
+    ~LoggerGuard() {
+        if (m) xSemaphoreGiveRecursive(m);
+    }
+};
+} // namespace
+
 /* TFT LOGGER FUNCTIONS */
 tft_logger::tft_logger(int16_t w, int16_t h) : BRUCE_TFT_DRIVER(w, h) {}
 tft_logger::~tft_logger() {
@@ -18,6 +37,7 @@ tft_logger::~tft_logger() {
 }
 
 void tft_logger::clearLog() {
+    LoggerGuard guard;
     if (log) memset(log, 0, sizeof(tftLog) * MAX_LOG_ENTRIES);
     if (images) memset(images, 0, MAX_LOG_IMAGES * MAX_LOG_IMG_PATH);
     logWriteIndex = 0;
@@ -25,6 +45,7 @@ void tft_logger::clearLog() {
 }
 
 void tft_logger::addLogEntry(const uint8_t *buffer, uint8_t size) {
+    LoggerGuard guard;
     if (!log) return;
     memcpy(log[logWriteIndex].data, buffer, size);
     logWriteIndex = (logWriteIndex + 1) % MAX_LOG_ENTRIES;
@@ -43,6 +64,7 @@ void tft_logger::writeUint16(uint8_t *buffer, uint8_t &pos, uint16_t value) {
 }
 
 void tft_logger::setLogging(bool _log) {
+    LoggerGuard guard;
     clearLog();
     if (_log) {
         size_t logBytes = sizeof(tftLog) * MAX_LOG_ENTRIES;
@@ -93,7 +115,13 @@ void tft_logger::asyncSerialTaskFunc(void *pv) {
                 }
                 uint8_t imageSlot = entry[12];
                 if (imageSlot >= MAX_LOG_IMAGES) imageSlot = 0;
-                const char *imgPath = logger->images[imageSlot];
+                char imgPath[MAX_LOG_IMG_PATH];
+                {
+                    LoggerGuard guard; // copy the path out; serial writes happen unlocked
+                    if (!logger->images) continue;
+                    strncpy(imgPath, logger->images[imageSlot], sizeof(imgPath) - 1);
+                    imgPath[sizeof(imgPath) - 1] = 0;
+                }
                 size_t baseLen = 12; // AA SS FN XX XX YY YY Ce Ce Ms Ms FS
                 size_t imgLen = strlen(imgPath);
                 uint8_t packet[MAX_LOG_SIZE];
@@ -108,16 +136,23 @@ void tft_logger::asyncSerialTaskFunc(void *pv) {
             }
         }
     }
-    logger->asyncSerialTask = NULL;
-    if (logger->asyncSerialQueue) {
-        vQueueDelete(logger->asyncSerialQueue);
-        logger->asyncSerialQueue = NULL;
+    {
+        LoggerGuard guard;
+        if (logger->asyncSerialQueue) {
+            QueueHandle_t q = logger->asyncSerialQueue;
+            logger->asyncSerialQueue = NULL;
+            vQueueDelete(q);
+        }
+        logger->asyncSerialTask = NULL;
     }
     vTaskDelete(NULL);
 }
 
 void tft_logger::startAsyncSerial() {
     if (async_serial) return;
+    // an old task may still be draining; do not let it delete the new queue
+    for (int i = 0; i < 50 && asyncSerialTask; i++) vTaskDelay(pdMS_TO_TICKS(10));
+    if (asyncSerialTask) return;
     async_serial = true;
     setLogging(true);
     asyncSerialQueue = xQueueCreate(MAX_LOG_ENTRIES > 64 ? 64 : MAX_LOG_ENTRIES, sizeof(tftLog));
@@ -147,6 +182,7 @@ void tft_logger::getTftInfo() {
     pushLogIfUnique(l);
 }
 void tft_logger::getBinLog(uint8_t *outBuffer, size_t &outSize) {
+    LoggerGuard guard;
     outSize = 0;
     // add Screen Info at the beginning of the Bin packet
     uint8_t buffer[16];
@@ -207,6 +243,7 @@ bool tft_logger::isLogEqual(const tftLog &a, const tftLog &b) {
 }
 
 void tft_logger::pushLogIfUnique(const tftLog &l) {
+    LoggerGuard guard;
     if (!log) return;
     int startIdx = (logCount < MAX_LOG_ENTRIES) ? 0 : logWriteIndex;
     int lastValidIdx = -1;
@@ -225,6 +262,7 @@ void tft_logger::pushLogIfUnique(const tftLog &l) {
 }
 
 bool tft_logger::removeLogEntriesInsideRect(int rx, int ry, int rw, int rh) {
+    LoggerGuard guard;
     bool r = false;
     int rx1 = rx;
     int ry1 = ry;
@@ -246,6 +284,7 @@ bool tft_logger::removeLogEntriesInsideRect(int rx, int ry, int rw, int rh) {
 }
 
 void tft_logger::removeOverlappedImages(int x, int y, int center, int ms) {
+    LoggerGuard guard;
     if (!log) return;
     for (int i = 0; i < logCount; i++) {
         uint8_t *data = log[i].data;
@@ -272,6 +311,7 @@ void tft_logger::fillScreen(int32_t color) {
 }
 
 void tft_logger::imageToBin(uint8_t fs, String file, int x, int y, bool center, int Ms) {
+    LoggerGuard guard;
     if (!logging) return;
     if (!log || !images) return;
 

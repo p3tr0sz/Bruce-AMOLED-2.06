@@ -2345,54 +2345,25 @@ bool showJpeg(FS &fs, const String &filename, int x, int y, bool center) {
     else return false;
 
     const size_t data_size = picture.size();
-
-    // Alloc memory into heap
-    uint8_t *data_array = new uint8_t[data_size];
-    if (data_array == nullptr) {
-        // Fail allocating memory
+    if (data_size == 0 || data_size > 4 * 1024 * 1024) {
         picture.close();
-        delete[] data_array;
         return false;
     }
 
-    uint8_t data;
-    int i = 0;
-    byte line_len = 0;
-
-    while (picture.available()) {
-        data = picture.read();
-        data_array[i] = data;
-        i++;
-
-        // print array on Serial
-        /*
-        Serial.print("0x");
-        if (abs(data) < 16) {
-          Serial.print("0");
-        }
-
-        Serial.print(data, HEX);
-        Serial.print(","); // Add value and comma
-        line_len++;
-        if (line_len >= 32) {
-          line_len = 0;
-          Serial.println();
-        }
-        */
-    }
-
-    picture.close();
-
-    bool decoded = false;
-    if (data_array) {
-        decoded = JpegDec.decodeArray(data_array, data_size);
-    } else {
+    // Non-throwing allocation: prefer PSRAM, fall back to heap
+    uint8_t *data_array = (uint8_t *)ps_malloc(data_size);
+    if (!data_array) data_array = (uint8_t *)malloc(data_size);
+    if (!data_array) {
+        picture.close();
         displayError(filename + " Fail");
         delay(2500);
-        delete[] data_array; // free heap before leaving
         return false;
     }
 
+    const size_t got = picture.read(data_array, data_size);
+    picture.close();
+
+    bool decoded = got == data_size && JpegDec.decodeArray(data_array, data_size);
     if (decoded) {
         if (center) {
             x = x + (tftWidth - JpegDec.width) / 2;
@@ -2401,16 +2372,11 @@ bool showJpeg(FS &fs, const String &filename, int x, int y, bool center) {
         jpegRender(x, y);
     }
     // calculate how long it took to draw the image
-    drawTime = millis() - drawTime; // Calculate the time it took
+    drawTime = millis() - drawTime;
+    Serial.printf("Total render time was    : %lu ms\n", (unsigned long)drawTime);
 
-    // print the results to the serial port
-    Serial.print("Total render time was    : ");
-    Serial.print(drawTime);
-    Serial.println(" ms");
-    Serial.println("=====================================");
-
-    delete[] data_array; // free heap before leaving
-    return true;
+    free(data_array);
+    return decoded;
 }
 
 bool showJpeg(const uint8_t *data_array, size_t data_size, int x, int y, bool center) {
