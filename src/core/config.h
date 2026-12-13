@@ -27,6 +27,14 @@ enum EvilPortalPasswordMode { FULL_PASSWORD = 0, FIRST_LAST_CHAR = 1, HIDE_PASSW
 // CAROUSEL shows one big icon at a time, GRID exposes every module as a selectable cell
 enum MainMenuStyle { MAIN_MENU_CAROUSEL = 0, MAIN_MENU_GRID = 1 };
 
+// RAII recursive lock for BruceConfig state (see config.cpp).
+struct BruceConfigGuard {
+    BruceConfigGuard();
+    ~BruceConfigGuard();
+    BruceConfigGuard(const BruceConfigGuard &) = delete;
+    BruceConfigGuard &operator=(const BruceConfigGuard &) = delete;
+};
+
 class BruceConfig : public BruceTheme {
 public:
     struct WiFiCredential {
@@ -91,6 +99,7 @@ public:
     String evilPortalGatewayIp = "172.0.0.1";
 
     void setWifiMAC(const String &mac) {
+        BruceConfigGuard g;
         wifiMAC = mac;
         saveFile(); // opcional, para salvar imediatamente
     }

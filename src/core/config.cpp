@@ -18,10 +18,25 @@ struct SessionsGuard {
         if (auto m = sessionsLock()) xSemaphoreGive(m);
     }
 };
+
+// Recursive lock over the whole config: saveFile/fromFile and every setter run under it, so the
+// web task, serial task and main task cannot interleave a field write with toJson()/file I/O.
+SemaphoreHandle_t configLock() {
+    static SemaphoreHandle_t m = xSemaphoreCreateRecursiveMutex();
+    return m;
+}
 } // namespace
+
+BruceConfigGuard::BruceConfigGuard() {
+    if (auto m = configLock()) xSemaphoreTakeRecursive(m, portMAX_DELAY);
+}
+BruceConfigGuard::~BruceConfigGuard() {
+    if (auto m = configLock()) xSemaphoreGiveRecursive(m);
+}
 
 
 JsonDocument BruceConfig::toJson() const {
+    BruceConfigGuard configGuard;
     JsonDocument jsonDoc;
     JsonObject setting = jsonDoc.to<JsonObject>();
 
@@ -112,6 +127,7 @@ JsonDocument BruceConfig::toJson() const {
 }
 
 void BruceConfig::fromFile(bool checkFS) {
+    BruceConfigGuard configGuard;
     FS *fs;
     if (checkFS) {
         if (!getFsStorage(fs)) {
@@ -483,6 +499,7 @@ void BruceConfig::fromFile(bool checkFS) {
 }
 
 void BruceConfig::saveFile() {
+    BruceConfigGuard configGuard;
     FS *fs = &LittleFS;
     JsonDocument jsonDoc = toJson();
 
@@ -517,6 +534,7 @@ void BruceConfig::saveFile() {
 }
 
 void BruceConfig::factoryReset() {
+    BruceConfigGuard configGuard;
     FS *fs = &LittleFS;
     fs->rename(String(filepath), "/bak." + String(filepath).substring(1));
     if (setupSdCard()) SD.rename(String(filepath), "/bak." + String(filepath).substring(1));
@@ -551,11 +569,13 @@ void BruceConfig::validateConfig() {
 }
 
 void BruceConfig::setUiColor(uint16_t primary, uint16_t *secondary, uint16_t *background) {
+    BruceConfigGuard configGuard;
     BruceTheme::_setUiColor(primary, secondary, background);
     saveFile();
 }
 
 void BruceConfig::setDimmer(int value) {
+    BruceConfigGuard configGuard;
     dimmerSet = value;
     validateDimmerValue();
     saveFile();
@@ -567,6 +587,7 @@ void BruceConfig::validateDimmerValue() {
 }
 
 void BruceConfig::setBright(uint8_t value) {
+    BruceConfigGuard configGuard;
     bright = value;
     validateBrightValue();
     saveFile();
@@ -577,11 +598,13 @@ void BruceConfig::validateBrightValue() {
 }
 
 void BruceConfig::setAutomaticTimeUpdateViaNTP(bool value) {
+    BruceConfigGuard configGuard;
     automaticTimeUpdateViaNTP = value;
     saveFile();
 }
 
 void BruceConfig::setTmz(float value) {
+    BruceConfigGuard configGuard;
     tmz = value;
     validateTmzValue();
     saveFile();
@@ -592,22 +615,26 @@ void BruceConfig::validateTmzValue() {
 }
 
 void BruceConfig::setDST(bool value) {
+    BruceConfigGuard configGuard;
     dst = value;
     saveFile();
 }
 
 void BruceConfig::setClock24Hr(bool value) {
+    BruceConfigGuard configGuard;
     clock24hr = value;
     saveFile();
 }
 
 void BruceConfig::setSoundEnabled(int value) {
+    BruceConfigGuard configGuard;
     soundEnabled = value;
     validateSoundEnabledValue();
     saveFile();
 }
 
 void BruceConfig::setSoundVolume(int value) {
+    BruceConfigGuard configGuard;
     soundVolume = value;
     validateSoundVolumeValue();
     saveFile();
@@ -622,6 +649,7 @@ void BruceConfig::validateSoundVolumeValue() {
 }
 
 void BruceConfig::setWifiAtStartup(int value) {
+    BruceConfigGuard configGuard;
     wifiAtStartup = value;
     validateWifiAtStartupValue();
     saveFile();
@@ -633,6 +661,7 @@ void BruceConfig::validateWifiAtStartupValue() {
 
 #ifdef HAS_RGB_LED
 void BruceConfig::setLedBright(int value) {
+    BruceConfigGuard configGuard;
     ledBright = value;
     validateLedBrightValue();
     saveFile();
@@ -641,6 +670,7 @@ void BruceConfig::setLedBright(int value) {
 void BruceConfig::validateLedBrightValue() { ledBright = max(0, min(100, ledBright)); }
 
 void BruceConfig::setLedColor(uint32_t value) {
+    BruceConfigGuard configGuard;
     ledColor = value;
     validateLedColorValue();
     saveFile();
@@ -651,6 +681,7 @@ void BruceConfig::validateLedColorValue() {
 }
 
 void BruceConfig::setLedEnabled(int value) {
+    BruceConfigGuard configGuard;
     ledEnabled = value;
     validateLedEnabledValue();
     saveFile();
@@ -662,6 +693,7 @@ void BruceConfig::validateLedEnabledValue() {
 }
 
 void BruceConfig::setLedBlinkEnabled(int value) {
+    BruceConfigGuard configGuard;
     ledBlinkEnabled = value;
     validateLedBlinkEnabledValue();
     saveFile();
@@ -672,6 +704,7 @@ void BruceConfig::validateLedBlinkEnabledValue() {
 }
 
 void BruceConfig::setLedEffect(int value) {
+    BruceConfigGuard configGuard;
     ledEffect = value;
     validateLedEffectValue();
     saveFile();
@@ -682,6 +715,7 @@ void BruceConfig::validateLedEffectValue() {
 }
 
 void BruceConfig::setLedEffectSpeed(int value) {
+    BruceConfigGuard configGuard;
     ledEffectSpeed = value;
     validateLedEffectSpeedValue();
     saveFile();
@@ -697,6 +731,7 @@ void BruceConfig::validateLedEffectSpeedValue() {
 }
 
 void BruceConfig::setLedEffectDirection(int value) {
+    BruceConfigGuard configGuard;
     ledEffectDirection = value;
     validateLedEffectDirectionValue();
     saveFile();
@@ -709,28 +744,33 @@ void BruceConfig::validateLedEffectDirectionValue() {
 #endif
 
 void BruceConfig::setWebUICreds(const String &usr, const String &pwd) {
+    BruceConfigGuard configGuard;
     webUI.user = usr;
     webUI.pwd = pwd;
     saveFile();
 }
 
 void BruceConfig::setWifiApCreds(const String &ssid, const String &pwd) {
+    BruceConfigGuard configGuard;
     wifiAp.ssid = ssid;
     wifiAp.pwd = pwd;
     saveFile();
 }
 
 void BruceConfig::setTerminalLog(bool value) {
+    BruceConfigGuard configGuard;
     TerminalLog = value;
     saveFile();
 }
 
 void BruceConfig::addWifiCredential(const String &ssid, const String &pwd) {
+    BruceConfigGuard configGuard;
     wifi[ssid] = pwd;
     saveFile();
 }
 
 String BruceConfig::getWifiPassword(const String &ssid) const {
+    BruceConfigGuard configGuard;
     auto it = wifi.find(ssid);
     if (it != wifi.end()) return it->second;
     return "";
@@ -739,16 +779,19 @@ String BruceConfig::getWifiPassword(const String &ssid) const {
 bool BruceConfig::hasWifiCredential(const String &ssid) const { return wifi.find(ssid) != wifi.end(); }
 
 void BruceConfig::addEvilWifiName(String value) {
+    BruceConfigGuard configGuard;
     evilWifiNames.insert(value);
     saveFile();
 }
 
 void BruceConfig::removeEvilWifiName(String value) {
+    BruceConfigGuard configGuard;
     evilWifiNames.erase(value);
     saveFile();
 }
 
 void BruceConfig::setEvilEndpointCreds(String value) {
+    BruceConfigGuard configGuard;
     evilPortalEndpoints.getCredsEndpoint = value;
     validateEvilEndpointCreds();
     saveFile();
@@ -765,6 +808,7 @@ void BruceConfig::validateEvilEndpointCreds() {
 }
 
 void BruceConfig::setEvilEndpointSsid(String value) {
+    BruceConfigGuard configGuard;
     evilPortalEndpoints.setSsidEndpoint = value;
     validateEvilEndpointCreds();
     saveFile();
@@ -781,21 +825,25 @@ void BruceConfig::validateEvilEndpointSsid() {
 }
 
 void BruceConfig::setEvilAllowEndpointDisplay(bool value) {
+    BruceConfigGuard configGuard;
     evilPortalEndpoints.showEndpoints = value;
     saveFile();
 }
 
 void BruceConfig::setEvilAllowGetCreds(bool value) {
+    BruceConfigGuard configGuard;
     evilPortalEndpoints.allowGetCreds = value;
     saveFile();
 }
 
 void BruceConfig::setEvilAllowSetSsid(bool value) {
+    BruceConfigGuard configGuard;
     evilPortalEndpoints.allowSetSsid = value;
     saveFile();
 }
 
 void BruceConfig::setEvilPasswordMode(EvilPortalPasswordMode value) {
+    BruceConfigGuard configGuard;
     evilPortalPasswordMode = value;
     saveFile();
 }
@@ -805,6 +853,7 @@ void BruceConfig::validateEvilPasswordMode() {
 }
 
 void BruceConfig::setEvilGatewayIp(String value) {
+    BruceConfigGuard configGuard;
     evilPortalGatewayIp = value;
     validateEvilGatewayIp();
     saveFile();
@@ -816,26 +865,31 @@ void BruceConfig::validateEvilGatewayIp() {
 }
 
 void BruceConfig::setStartupApp(String value) {
+    BruceConfigGuard configGuard;
     startupApp = value;
     saveFile();
 }
 
 void BruceConfig::setStartupAppJSInterpreterFile(String value) {
+    BruceConfigGuard configGuard;
     startupAppJSInterpreterFile = value;
     saveFile();
 }
 
 void BruceConfig::setWigleBasicToken(String value) {
+    BruceConfigGuard configGuard;
     wigleBasicToken = value;
     saveFile();
 }
 
 void BruceConfig::setWdgwarsApiKey(String value) {
+    BruceConfigGuard configGuard;
     wdgwarsApiKey = value;
     saveFile();
 }
 
 void BruceConfig::setDevMode(int value) {
+    BruceConfigGuard configGuard;
     devMode = value;
     validateDevModeValue();
     saveFile();
@@ -846,11 +900,13 @@ void BruceConfig::validateDevModeValue() {
 }
 
 void BruceConfig::setHapticMode(int value) {
+    BruceConfigGuard configGuard;
     hapticMode = constrain(value, 0, 2);
     saveFile();
 }
 
 void BruceConfig::setColorInverted(int value) {
+    BruceConfigGuard configGuard;
     colorInverted = value;
     validateColorInverted();
     saveFile();
@@ -861,6 +917,7 @@ void BruceConfig::validateColorInverted() {
 }
 
 void BruceConfig::setMainMenuStyle(int value) {
+    BruceConfigGuard configGuard;
     mainMenuStyle = value;
     validateMainMenuStyle();
     saveFile();
@@ -872,6 +929,7 @@ void BruceConfig::validateMainMenuStyle() {
 }
 
 void BruceConfig::setBadUSBBLEKeyboardLayout(int value) {
+    BruceConfigGuard configGuard;
     badUSBBLEKeyboardLayout = value;
     validateBadUSBBLEKeyboardLayout();
     saveFile();
@@ -882,6 +940,7 @@ void BruceConfig::validateBadUSBBLEKeyboardLayout() {
 }
 
 void BruceConfig::setBadUSBBLEKeyDelay(uint16_t value) {
+    BruceConfigGuard configGuard;
     badUSBBLEKeyDelay = value;
     validateBadUSBBLEKeyDelay();
     saveFile();
@@ -893,10 +952,12 @@ void BruceConfig::validateBadUSBBLEKeyDelay() {
 }
 
 void BruceConfig::setBadUSBBLEShowOutput(bool value) {
+    BruceConfigGuard configGuard;
     badUSBBLEShowOutput = value;
     saveFile();
 }
 void BruceConfig::ensureMifareKeysLoaded() {
+    BruceConfigGuard configGuard;
     if (!_mifareKeysLoaded) {
         MifareKeysManager::ensureLoaded(mifareKeys);
         _mifareKeysLoaded = true;
@@ -904,6 +965,7 @@ void BruceConfig::ensureMifareKeysLoaded() {
 }
 
 void BruceConfig::addMifareKey(String value) {
+    BruceConfigGuard configGuard;
     ensureMifareKeysLoaded();
     MifareKeysManager::addKey(mifareKeys, value);
 }
@@ -913,12 +975,14 @@ void BruceConfig::validateMifareKeysItems() {
 }
 
 void BruceConfig::addDisabledMenu(String value) {
+    BruceConfigGuard configGuard;
     if (std::find(disabledMenus.begin(), disabledMenus.end(), value) != disabledMenus.end()) return;
     disabledMenus.push_back(value);
     saveFile();
 }
 
 void BruceConfig::removeDisabledMenu(String value) {
+    BruceConfigGuard configGuard;
     auto it = std::find(disabledMenus.begin(), disabledMenus.end(), value);
     if (it == disabledMenus.end()) return;
     disabledMenus.erase(it);
@@ -926,11 +990,13 @@ void BruceConfig::removeDisabledMenu(String value) {
 }
 
 void BruceConfig::addQrCodeEntry(const String &menuName, const String &content) {
+    BruceConfigGuard configGuard;
     qrCodes.push_back({menuName, content});
     saveFile();
 }
 
 void BruceConfig::removeQrCodeEntry(const String &menuName) {
+    BruceConfigGuard configGuard;
     size_t writeIndex = 0;
 
     for (size_t readIndex = 0; readIndex < qrCodes.size(); ++readIndex) {
@@ -948,6 +1014,7 @@ void BruceConfig::removeQrCodeEntry(const String &menuName) {
 }
 
 void BruceConfig::addWebUISession(const String &token) {
+    BruceConfigGuard configGuard;
     {
         SessionsGuard g;
         webUISessions.push_back(token);
@@ -958,6 +1025,7 @@ void BruceConfig::addWebUISession(const String &token) {
 }
 
 void BruceConfig::removeWebUISession(const String &token) {
+    BruceConfigGuard configGuard;
     {
         SessionsGuard g;
         for (auto it = webUISessions.begin(); it != webUISessions.end(); ++it) {
@@ -971,6 +1039,7 @@ void BruceConfig::removeWebUISession(const String &token) {
 }
 
 bool BruceConfig::isValidWebUISession(const String &token) {
+    BruceConfigGuard configGuard;
     SessionsGuard g;
     auto it = std::find(webUISessions.begin(), webUISessions.end(), token);
 
