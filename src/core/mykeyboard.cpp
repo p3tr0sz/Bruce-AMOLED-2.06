@@ -258,6 +258,19 @@ void inputLockInit() {
     if (inputLock_ == nullptr) inputLock_ = xSemaphoreCreateRecursiveMutexStatic(&inputLockStorage);
 }
 
+bool takeTouch(int &x, int &y) {
+    bool got = false;
+    inputLock();
+    if (touchPoint.pressed) {
+        x = touchPoint.x;
+        y = touchPoint.y;
+        touchPoint.pressed = false;
+        got = true;
+    }
+    inputUnlock();
+    return got;
+}
+
 void inputLock() {
     if (inputLock_ != nullptr) xSemaphoreTakeRecursive(inputLock_, portMAX_DELAY);
 }

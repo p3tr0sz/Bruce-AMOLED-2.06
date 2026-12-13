@@ -243,6 +243,8 @@ extern TaskHandle_t xHandle;
 // side is ever frozen mid-update (or mid SPI transfer when the touchscreen shares the display bus).
 void inputLockInit();
 void inputLock();
+// Atomically copy and consume a pending tap (under inputLock); false when none is pending.
+bool takeTouch(int &x, int &y);
 void inputUnlock();
 
 extern inline bool check(volatile bool &btn, bool resetButtonStatus = true) {

@@ -295,9 +295,8 @@ String watchKeyboard(const String &initial, int maxSize, const String &title, bo
         check(NextPress);
         check(PrevPress);
 
-        if (touchPoint.pressed) {
-            const int tx = touchPoint.x, ty = touchPoint.y;
-            touchPoint.pressed = false;
+        int tx = 0, ty = 0;
+        if (takeTouch(tx, ty)) {
             const unsigned long nowMs = millis();
 
             if (ty >= FIELD_Y && ty < FIELD_Y + FIELD_H) {

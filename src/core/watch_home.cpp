@@ -215,9 +215,8 @@ void statusPanel() {
         const uint8_t swipe = checkSwipe();
         if (swipe == SWIPE_UP || swipe == SWIPE_BACK) break;
         if (check(EscPress) || check(SelPress) || check(NextPress) || check(PrevPress)) break;
-        if (touchPoint.pressed) {
-            const int tx = touchPoint.x, ty = touchPoint.y;
-            touchPoint.pressed = false;
+        int tx = 0, ty = 0;
+        if (takeTouch(tx, ty)) {
             if (hapticRowY >= 0 && ty >= hapticRowY - 8 && ty < hapticRowY + LH * FM + 14) {
                 bruceConfig.setHapticMode((bruceConfig.hapticMode + 1) % 3); // Off -> Swipes -> All
                 drawPanel();
@@ -305,9 +304,8 @@ void watchHome() {
         if (check(SelPress) || check(NextPress) || check(PrevPress)) break;
         check(EscPress); // already home
 
-        if (touchPoint.pressed) {
-            const int tx = touchPoint.x, ty = touchPoint.y;
-            touchPoint.pressed = false;
+        int tx = 0, ty = 0;
+        if (takeTouch(tx, ty)) {
             for (int i = 0; i < tileCount; i++) {
                 const Tile &tile = tiles[i];
                 if (tx < tile.x || tx >= tile.x + tile.w || ty < tile.y || ty >= tile.y + tile.h) continue;
