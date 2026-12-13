@@ -1942,6 +1942,9 @@ bool appStoreInstalled() {
 }
 
 #include <HTTPClient.h>
+#include <NetworkClientSecure.h>
+extern const uint8_t x509_crt_bundle_start[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t x509_crt_bundle_end[] asm("_binary_x509_crt_bundle_end");
 void installAppStoreJS() {
 
     if (!WiFi.isConnected()) { wifiConnectMenu(WIFI_STA); }
@@ -1970,30 +1973,46 @@ void installAppStoreJS() {
         }
     }
 
+    // HTTPS verified against the built-in CA bundle: this file is executed by the JS interpreter,
+    // so a man-in-the-middle must not be able to substitute it.
+    NetworkClientSecure secureClient;
+    secureClient.setCACertBundle(x509_crt_bundle_start, x509_crt_bundle_end - x509_crt_bundle_start);
     HTTPClient http;
-    http.begin("http://appstore.bruce.computer/service/appstorebin/");
-    int httpCode = http.GET();
-    if (httpCode != 200) {
-        http.end();
+    if (!http.begin(secureClient, "https://appstore.bruce.computer/service/appstorebin/")) {
         displayWarning("Failed to download App Store", true);
         return;
     }
-
-    String appBody = http.getString();
-    int expectedLen = http.getSize();
-    http.end();
-    if (appBody.length() == 0 || (expectedLen > 0 && (int)appBody.length() != expectedLen)) {
-        displayWarning("App Store download incomplete", true);
+    int httpCode = http.GET();
+    if (httpCode != 200) {
+        http.end();
+        displayWarning("Failed to download App Store (TLS or network error)", true);
         return;
     }
 
-    File file = fs->open("/BruceJS/Tools/App Store.bin", FILE_WRITE);
+    // Stream to a temp file so a truncated download never replaces a working App Store.
+    const char *finalPath = "/BruceJS/Tools/App Store.bin";
+    const char *tmpPath = "/BruceJS/Tools/App Store.bin.tmp";
+    int expectedLen = http.getSize();
+    File file = fs->open(tmpPath, FILE_WRITE);
     if (!file) {
+        http.end();
         displayWarning("Failed to save App Store", true);
         return;
     }
-    file.print(appBody);
+    int written = http.writeToStream(&file);
     file.close();
+    http.end();
+    if (written <= 0 || (expectedLen > 0 && written != expectedLen)) {
+        fs->remove(tmpPath);
+        displayWarning("App Store download incomplete", true);
+        return;
+    }
+    fs->remove(finalPath);
+    if (!fs->rename(tmpPath, finalPath)) {
+        fs->remove(tmpPath);
+        displayWarning("Failed to save App Store", true);
+        return;
+    }
 
     // Check for old App Store.js and delete if found
     if (fs->exists("/BruceJS/Tools/App Store.js")) {
