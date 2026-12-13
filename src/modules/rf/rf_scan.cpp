@@ -1072,6 +1072,7 @@ bool rfSaveSignal(float frequency, RfCodes codes, bool raw, char *key, bool auto
         if (!autoSave) displaySuccess(file.path());
     } else {
         displayError("Error saving file", true);
+        return false;
     }
 
     file.close();
@@ -1091,16 +1092,15 @@ String rf_scan(float start_freq, float stop_freq, int max_loops) {
 
     float settingf1 = start_freq;
     float settingf2 = stop_freq;
-    float freq = 0;
+    float freq = start_freq;
     long compare_freq = 0;
     float mark_freq;
     int rssi;
     int mark_rssi = -100;
     String out = "";
 
-    while (max_loops || !check(EscPress)) {
+    while (!check(EscPress) && (max_loops < 0 || max_loops-- > 0)) {
         vTaskDelay(1 / portTICK_PERIOD_MS);
-        max_loops -= 1;
 
         setMHZ(freq);
 

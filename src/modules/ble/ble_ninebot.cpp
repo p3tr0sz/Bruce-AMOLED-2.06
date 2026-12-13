@@ -10,6 +10,7 @@
 #include "ble_ninebot.h"
 #include "core/mykeyboard.h"
 #include "core/utils.h"
+#include "core/radio_mem.h"
 #include <functional>
 #include <vector>
 
@@ -84,12 +85,17 @@ buildModelOptions(NimBLERemoteCharacteristic *pTXChar, std::vector<Option> &devi
 
 BLENinebot::BLENinebot() { setup(); }
 BLENinebot::~BLENinebot() {
-    if (!scooterDisconnected) pClient->disconnect();
-    pBLEScan->clearResults();
+    if (pClient) {
+        if (!scooterDisconnected) pClient->disconnect();
+        scooterDisconnected = true;
+        NimBLEDevice::deleteClient(pClient);
+        pClient = nullptr;
+    }
+    if (pBLEScan) pBLEScan->clearResults();
 }
 
 void BLENinebot::clientDisconnect() {
-    if (!scooterDisconnected) {
+    if (!scooterDisconnected && pClient) {
         pClient->disconnect();
         scooterDisconnected = true;
     }
@@ -99,14 +105,22 @@ void BLENinebot::setup() {
     tft.setTextSize(FP);
     tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
 
-    NimBLEDevice::init("");
+    if (!radioHasMemForBle() || !radioSafeBleInit("")) {
+        displayError(radioLowRamError("Low RAM: free WiFi/SD"), true);
+        return;
+    }
     pBLEScan = NimBLEDevice::getScan();
     pBLEScan->setActiveScan(true);
     pBLEScan->setInterval(SCAN_INTERVAL);
     pBLEScan->setWindow(SCAN_WINDOW);
 
     pClient = NimBLEDevice::createClient();
-    pClient->setClientCallbacks(new ScooterClientCallbacks(), false);
+    if (!pClient) {
+        displayError("BLE client unavailable", true);
+        return;
+    }
+    static ScooterClientCallbacks scooterCallbacks;
+    pClient->setClientCallbacks(&scooterCallbacks, false);
     pClient->setConnectTimeout(3);
 
     delay(CMD_DELAY);

@@ -4538,7 +4538,7 @@ NimBLEAddress parseAddress(const String &addressInfo) {
         }
     }
 
-    for (int i = 0; i < addressInfo.length() - 17; i++) {
+    for (int i = 0; i + 17 <= (int)addressInfo.length(); i++) {
         String substr = addressInfo.substring(i, i + 17);
         bool valid = true;
         for (int j = 0; j < 17; j++) {

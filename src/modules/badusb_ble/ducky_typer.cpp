@@ -604,6 +604,7 @@ DuckyCommandLookup *findDuckyCommand(const char *cmd) {
     static DuckyCommandLookup cached;
     static char cachedCmd[40] = "";
 
+    if (cmd == nullptr || cmd[0] == '\0') return nullptr;
     if (strcmp(cmd, cachedCmd) == 0) { return &cached; }
 
     size_t count = sizeof(duckyCmds) / sizeof(duckyCmds[0]);
@@ -782,6 +783,10 @@ void ducky_startKb(HIDInterface *&hid, bool ble, int functionId) {
             while (!tud_mounted()) {
                 printStatusBadUSBBLE("Waiting USB Host...");
                 delay(500);
+                if (check(EscPress)) {
+                    returnToMenu = true;
+                    break;
+                }
             }
 
             printStatusBadUSBBLE("USB Host Connected");
@@ -1704,10 +1709,12 @@ struct DuckyRunner {
             // ELSE IF is only ever run by its own condition, never by falling through.
             size_t next = (size_t)prog.jump[here];
             while (true) {
+                if (next >= lines.size()) return;
                 String nt = lines[next];
                 if (!duckyDefines.empty()) applyDuckyDefines(nt, duckyDefines);
                 nt.trim();
                 if (duckyBlockKind(nt) == DuckyBlock_ElseIf) {
+                    if (prog.jump[next] < 0) return;
                     if (!evalCondition(next, duckyConditionText(nt, 7), cond)) return;
                     if (cond) {
                         pc = next + 1;
@@ -2292,6 +2299,7 @@ void MediaCommands(HIDInterface *hid, bool ble) {
     // Double cleanup before starting
     safeCleanupDuckyBLE(hid);
     ducky_startKb(hid, true, 1); // functionId 1 = Media
+    if (returnToMenu || hid == nullptr) return;
 
     displayTextLine("Pairing...");
 
@@ -2497,6 +2505,7 @@ void PresenterMode(HIDInterface *&hid, bool ble) {
     // Double cleanup before starting
     if (ble) safeCleanupDuckyBLE(hid);
     ducky_startKb(hid, ble, 3); // functionId 3 = Presenter
+    if (returnToMenu || hid == nullptr) return;
 
     displayTextLine("Pairing...");
 
@@ -2505,6 +2514,7 @@ void PresenterMode(HIDInterface *&hid, bool ble) {
     if (!hid->isConnected()) {
         displayWarning("Canceled", true);
         returnToMenu = true;
+        if (ble) safeCleanupDuckyBLE(hid);
         return;
     }
 

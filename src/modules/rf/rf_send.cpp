@@ -27,6 +27,7 @@ void sendCustomRF() {
     struct RfCodes selected_code;
 
     returnToMenu = true; // make sure menu is redrawn when quitting in any point
+    filesystem = NULL;
 
     options = {
         {"Recent",   [&]() { yield(); }               },
@@ -159,7 +160,7 @@ void keeloq_save(RfCodes data) {
 
 void loopEmulate(RfCodes &data) {
     if (data.serial != 0) {
-        data.fix = data.btn << 28 | data.serial;
+        data.fix = (uint32_t(data.btn & 0xF) << 28) | (data.serial & 0x0FFFFFFF);
         data.Bit = 64;
         data.keeloq_step(0);
     }
@@ -192,7 +193,8 @@ void loopEmulate(RfCodes &data) {
 
             if (data.serial == 0) {
                 for (int i = 0; uint64_t key : keyList) {
-                    data.Bit = bitList[i++];
+                    if (i < (int)bitList.size()) data.Bit = bitList[i];
+                    i++;
                     data.key = key;
                     sendRfCommand(data);
                 }
@@ -249,6 +251,10 @@ bool readSubFile(FS *fs, const String &filepath, RfCodes &data) {
     String txt;
 
     if (!fs) return false;
+    bitList.clear();
+    bitRawList.clear();
+    keyList.clear();
+    rawDataList.clear();
 
     databaseFile = fs->open(filepath, FILE_READ);
 
@@ -495,6 +501,7 @@ void sendRfCommand(struct RfCodes rfcode, bool hideDefaultUI) {
         // alloc buffer for transmittimings
         int *transmittimings =
             (int *)calloc(sizeof(int), buff_size + 1); // should be smaller the data.length()
+        if (!transmittimings) return;
         size_t transmittimings_idx = 0;
 
         // split data into words, convert to int, and store them in transmittimings

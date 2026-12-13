@@ -330,6 +330,10 @@ void rf_raw_record_create(RawRecording &recorded, bool &returnToMenu) {
             if (rx_size >= 5) valid_signal = true;
             if (valid_signal) {         // ignore codes shorter than 5 items
                 rmt_symbol_word_t *code = (rmt_symbol_word_t *)malloc(rx_size * sizeof(rmt_symbol_word_t));
+                if (!code) {
+                    ESP_ERROR_CHECK(rmt_receive(rx_ch, item, sizeof(item), &receive_config));
+                    continue;
+                }
 
                 // Gap calculation
                 unsigned long long signalDuration = 0;
@@ -404,7 +408,11 @@ void rf_raw_record() {
             rf_raw_record_create(recorded, returnToMenu);
         }
 
-        if (returnToMenu || check(EscPress)) return;
+        if (returnToMenu || check(EscPress)) {
+            for (auto &code : recorded.codes) free(code);
+            recorded.codes.clear();
+            return;
+        }
         option = rf_raw_record_options(saved);
         vTaskDelay(pdMS_TO_TICKS(1));
     }
