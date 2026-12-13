@@ -89,7 +89,6 @@ JSValue native_nrf24Receive(JSContext *ctx, JSValue *this_val, int argc, JSValue
             // Return as hex string
             String hexStr = "";
             for (int i = 0; i < 32; i++) {
-                if (buf[i] == 0 && i > 0) break;
                 char hex[3];
                 sprintf(hex, "%02X", buf[i]);
                 hexStr += hex;

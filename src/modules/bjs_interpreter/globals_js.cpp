@@ -20,7 +20,15 @@ JSValue js_load(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     char *script = readBigFile(fileParams.fs, fileParams.path, false, &script_len);
 
     if (!script) return JS_ThrowReferenceError(ctx, "load: cannot read file");
+    // each nested load() adds a JS_Eval frame on the small interpreter task stack
+    static int loadDepth = 0;
+    if (loadDepth >= 8) {
+        free(script);
+        return JS_ThrowInternalError(ctx, "load: nested too deeply");
+    }
+    loadDepth++;
     JSValue ret = JS_Eval(ctx, (const char *)script, script_len, filename, 0);
+    loadDepth--;
     free(script);
     return ret;
 }
