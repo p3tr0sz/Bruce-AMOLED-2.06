@@ -32,9 +32,10 @@ OUT_DIR = os.path.join(HERE, "out")
 
 # A changed pixel counts if any channel differs by more than this (JPEG-free PNGs are exact, so
 # this only absorbs the rare off-by-one; real regressions move far more than one level).
-CHANNEL_TOL = 8
+CHANNEL_TOL = 0
 # The run fails if more than this fraction of the compared (non-ignored) pixels changed.
-MAX_FRAC = 0.002
+MAX_FRAC = 0.0
+MAX_CHANGED = 0  # screenshots are lossless and deterministic: no changed pixel outside the masks
 
 
 def decode_png(path):
@@ -171,7 +172,12 @@ def compare(got, base, masks):
     grgb = masked(grgb, gw, gh, masks)
     brgb = masked(brgb, bw, bh, masks)
     changed = 0
-    masked_px = sum(min(gw, mx + mw) - max(0, mx) for (mx, my, mw, mh) in masks for _ in range(max(0, min(gh, my + mh) - max(0, my)))) if masks else 0
+    covered = bytearray(gw * gh)
+    for (mx, my, mw, mh) in masks:
+        for y in range(max(0, my), min(gh, my + mh)):
+            for x in range(max(0, mx), min(gw, mx + mw)):
+                covered[y * gw + x] = 1
+    masked_px = sum(covered)
     for i in range(0, len(grgb), 3):
         if (
             abs(grgb[i] - brgb[i]) > CHANNEL_TOL
@@ -179,21 +185,21 @@ def compare(got, base, masks):
             or abs(grgb[i + 2] - brgb[i + 2]) > CHANNEL_TOL
         ):
             changed += 1
-    total = gw * gh
+    total = max(1, gw * gh - masked_px)
     frac = changed / total
-    return (changed, total, frac), None
+    return (changed, total, frac, grgb, brgb), None
 
 
 def diff_image(got, base, w, h):
+    # callers pass the masked buffers so the diff matches compare()
     grgb, brgb = got, base
     out = bytearray(w * h * 3)
     for i in range(0, len(grgb), 3):
-        d = (
-            abs(grgb[i] - brgb[i])
-            + abs(grgb[i + 1] - brgb[i + 1])
-            + abs(grgb[i + 2] - brgb[i + 2])
-        )
-        if d > CHANNEL_TOL:
+        if (
+            abs(grgb[i] - brgb[i]) > CHANNEL_TOL
+            or abs(grgb[i + 1] - brgb[i + 1]) > CHANNEL_TOL
+            or abs(grgb[i + 2] - brgb[i + 2]) > CHANNEL_TOL
+        ):
             out[i] = 255  # mark changed pixels red
         else:
             v = (grgb[i] + grgb[i + 1] + grgb[i + 2]) // 6  # dim the unchanged background
@@ -211,7 +217,14 @@ def main():
         return 0
     wanted = [a for a in args if not a.startswith("-")]
     if wanted:
+        unknown = [w for w in wanted if w not in scenarios]
+        if unknown:
+            print(f"unknown scenario(s): {', '.join(unknown)}")
+            return 2
         scenarios = [s for s in scenarios if s in wanted]
+    if not scenarios:
+        print("no scenarios selected")
+        return 2
     if not os.path.exists(SIM):
         print(f"simulator not built: {SIM}\n  cmake -S simulator -B simulator/build && cmake --build simulator/build -j")
         return 2
@@ -224,8 +237,18 @@ def main():
         script, masks = parse_scenario(os.path.join(SCEN_DIR, name + ".txt"))
         outdir = os.path.join(OUT_DIR, name)
         os.makedirs(outdir, exist_ok=True)
-        r = run_sim(script, outdir)
+        try:
+            r = run_sim(script, outdir)
+        except subprocess.TimeoutExpired:
+            failures.append(f"{name}: simulator timed out")
+            continue
+        if r.returncode != 0:
+            failures.append(f"{name}: simulator exited with {r.returncode}\n{r.stderr[-400:]}")
+            continue
         shots = sorted(glob.glob(os.path.join(outdir, "*.png")))
+        expected = {os.path.basename(p)[len(name) + 2:] for p in glob.glob(os.path.join(BASE_DIR, name + "__*.png"))}
+        for miss in sorted(expected - {os.path.basename(p) for p in shots}):
+            failures.append(f"{name}: expected screenshot {miss} was not produced")
         if not shots:
             failures.append(f"{name}: produced no screenshot\n{r.stderr[-400:]}")
             continue
@@ -246,17 +269,18 @@ def main():
             if err:
                 failures.append(f"{key}: {err}")
                 continue
-            changed, total, frac = res
-            status = "ok" if frac <= MAX_FRAC else "FAIL"
+            changed, total, frac, mg, mb = res
+            bad = changed > MAX_CHANGED
+            status = "FAIL" if bad else "ok"
             print(f"  {status:4} {key}: {changed}/{total} px changed ({frac*100:.3f}%)")
-            if frac > MAX_FRAC:
-                write_png(os.path.join(OUT_DIR, key + ".diff.png"), got[0], got[1], diff_image(got[2], base[2], got[0], got[1]))
+            if bad:
+                write_png(os.path.join(OUT_DIR, key + ".diff.png"), got[0], got[1], diff_image(mg, mb, got[0], got[1]))
                 shutil.copy(base_path, os.path.join(OUT_DIR, key + ".expected.png"))
                 shutil.copy(shot, os.path.join(OUT_DIR, key + ".actual.png"))
-                failures.append(f"{key}: {frac*100:.3f}% changed (> {MAX_FRAC*100:.3f}%)")
+                failures.append(f"{key}: {changed} px changed (budget {MAX_CHANGED})")
 
     print()
-    if update:
+    if update and not failures:
         print("baselines written.")
         return 0
     if failures:
