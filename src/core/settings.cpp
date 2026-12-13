@@ -1943,8 +1943,23 @@ bool appStoreInstalled() {
 
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
-extern const uint8_t x509_crt_bundle_start[] asm("_binary_x509_crt_bundle_start");
-extern const uint8_t x509_crt_bundle_end[] asm("_binary_x509_crt_bundle_end");
+
+// Pinned root (GTS Root R4, valid to 2036) of the chain appstore.bruce.computer is served with. Pinning
+// one root instead of the ~130 KB built-in CA bundle keeps the image inside the watch app partition.
+static const char APP_STORE_ROOT_CA[] =
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIICCTCCAY6gAwIBAgINAgPlwGjvYxqccpBQUjAKBggqhkjOPQQDAzBHMQswCQYD\n"
+    "VQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIG\n"
+    "A1UEAxMLR1RTIFJvb3QgUjQwHhcNMTYwNjIyMDAwMDAwWhcNMzYwNjIyMDAwMDAw\n"
+    "WjBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2Vz\n"
+    "IExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjQwdjAQBgcqhkjOPQIBBgUrgQQAIgNi\n"
+    "AATzdHOnaItgrkO4NcWBMHtLSZ37wWHO5t5GvWvVYRg1rkDdc/eJkTBa6zzuhXyi\n"
+    "QHY7qca4R9gq55KRanPpsXI5nymfopjTX15YhmUPoYRlBtHci8nHc8iMai/lxKvR\n"
+    "HYqjQjBAMA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQW\n"
+    "BBSATNbrdP9JNqPV2Py1PsVq8JQdjDAKBggqhkjOPQQDAwNpADBmAjEA6ED/g94D\n"
+    "9J+uHXqnLrmvT/aDHQ4thQEd0dlq7A/Cr8deVl5c1RxYIigL9zC2L7F8AjEA8GE8\n"
+    "p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD\n"
+    "-----END CERTIFICATE-----\n";
 void installAppStoreJS() {
 
     if (!WiFi.isConnected()) { wifiConnectMenu(WIFI_STA); }
@@ -1973,10 +1988,10 @@ void installAppStoreJS() {
         }
     }
 
-    // HTTPS verified against the built-in CA bundle: this file is executed by the JS interpreter,
+    // HTTPS verified against a pinned root CA (the clock must be set for the validity check): this file is executed by the JS interpreter,
     // so a man-in-the-middle must not be able to substitute it.
     NetworkClientSecure secureClient;
-    secureClient.setCACertBundle(x509_crt_bundle_start, x509_crt_bundle_end - x509_crt_bundle_start);
+    secureClient.setCACert(APP_STORE_ROOT_CA);
     HTTPClient http;
     if (!http.begin(secureClient, "https://appstore.bruce.computer/service/appstorebin/")) {
         displayWarning("Failed to download App Store", true);
