@@ -52,8 +52,15 @@ SPIClass AUX_SPI(VSPI);
 // reroutes that host's GPIO matrix -- every AUX_SPI consumer ends up talking over the SD card's
 // pins instead. Confirmed on the T-HMI: its shared touch bus read only 0x1FFF (floating) through
 // AUX_SPI while the exact same pins, driven bit-banged, answered the XPT2046 correctly.
+#if defined(SDCARD_SPI_ON_HSPI)
+// The QSPI display driver owns SPI2 (FSPI == VSPI on the S3): the SD card must not be started on
+// it, or the card's first transaction trips the SPI HAL assert in the display flush task.
+SPIClass sdcardSPI(HSPI);
+SPIClass AUX_SPI(VSPI);
+#else
 SPIClass sdcardSPI(VSPI);
 SPIClass AUX_SPI(HSPI);
+#endif
 #endif
 
 // Navigation Variables
