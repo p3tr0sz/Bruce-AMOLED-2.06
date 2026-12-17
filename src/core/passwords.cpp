@@ -1,9 +1,12 @@
 
 #include <Arduino.h>
 #include <MD5Builder.h>
+#if __has_include(<mbedtls/gcm.h>)
+#define PASSWORDS_HAS_MBEDTLS 1
 #include <mbedtls/gcm.h>
 #include <mbedtls/pkcs5.h>
 #include <esp_random.h>
+#endif
 
 #include "mykeyboard.h"
 #include "passwords.h"
@@ -37,6 +40,7 @@ String xorEncryptDecryptMD5(const String &input, const String &password, const i
 // ---- Version 2: AES-256-GCM with a PBKDF2-HMAC-SHA256 key ------------------------------------
 // Version 1 (XOR with a single MD5) is still readable so existing files keep working, but new
 // files are always written as version 2.
+#ifdef PASSWORDS_HAS_MBEDTLS
 namespace {
 constexpr uint32_t V2_ITERATIONS = 10000;
 constexpr size_t V2_SALT = 16, V2_NONCE = 12, V2_TAG = 16;
@@ -149,6 +153,15 @@ bool decryptV2(
     return ok;
 }
 } // namespace
+#else
+// Host builds (simulator) have no mbedTLS: version 2 files are neither written nor readable there.
+namespace {
+String encryptStringV2(const String &, const String &) { return ""; }
+bool decryptV2(const String &, uint32_t, const String &, const String &, const String &, const String &, String &) {
+    return false;
+}
+} // namespace
+#endif
 
 bool isValidAscii(const String &text) {
     for (int i = 0; i < text.length(); i++) {
