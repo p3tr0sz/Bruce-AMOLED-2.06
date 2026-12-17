@@ -1,7 +1,7 @@
 #include "ClockMenu.h"
 #include "core/display.h"
 #include "core/settings.h"
-#include "modules/others/timer.h"
+#include "modules/others/clock_apps.h"
 
 void ClockMenu::optionsMenu() {
     while (!returnToMenu) {
@@ -20,7 +20,9 @@ void ClockMenu::optionsMenu() {
 
 void ClockMenu::showSubMenu() {
     options = {
-        {"Timer",         [=]() { Timer(); }            },
+        {"Stopwatch",     [=]() { stopwatchApp(); }     },
+        {"Timer",         [=]() { timerApp(); }         },
+        {"Alarm",         [=]() { alarmApp(); }         },
         {"Back to Clock", [=]() {}                      },
         {"Exit",          [=]() { returnToMenu = true; }}
         // Add more options here

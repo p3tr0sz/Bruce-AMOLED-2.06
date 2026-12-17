@@ -157,6 +157,7 @@ set(FW_SOURCES
   ${FW}/src/core/i2c_finder.cpp
   # modules that are pure UI or only need the stubbed BLE types
   ${FW}/src/modules/others/timer.cpp
+  ${FW}/src/modules/others/clock_apps.cpp
   ${FW}/src/modules/others/qrcode_menu.cpp
   ${FW}/lib/TFT_eSPI_QRcode/src/qrcode.cpp
   ${FW}/lib/TFT_eSPI_QRcode/src/qrencode.c

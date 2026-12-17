@@ -24,6 +24,7 @@ bool takePowerMenuRequest() {
 #include "wifi/wifi_common.h"
 #include <WiFi.h>
 #include "utils.h"
+#include "modules/others/clock_apps.h"
 #include <globals.h>
 #include <interface.h>
 
@@ -284,6 +285,12 @@ void watchHome() {
             drawBattery();
         }
 
+        if (clockEngineTick()) { // a timer or alarm rang over the home screen
+            shown = now();
+            drawAll(shown);
+            hal_touch_gesture_cancel();
+            continue;
+        }
         if (takePowerMenuRequest()) {
             touchZoneOutsideFooterEnabled = zonesBefore;
             watchPowerMenu();

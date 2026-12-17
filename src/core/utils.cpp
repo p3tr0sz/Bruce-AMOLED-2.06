@@ -1,5 +1,6 @@
 #include "utils.h"
 #include "core/wifi/wifi_common.h" //to return MAC addr
+#include "modules/others/clock_apps.h"
 #include "scrollableTextArea.h"
 #include <Preferences.h>
 #include <globals.h>
@@ -293,7 +294,8 @@ bool postMainThreadAction(std::function<void()> fn) {
 bool runMainThreadActions() {
     QueueHandle_t q = mainActionQueue();
     if (!q) return false;
-    bool ran = false;
+    // A due timer / alarm rings here: this is where the main task is idle at a menu
+    bool ran = clockEngineTick();
     std::function<void()> *item = nullptr;
     while (xQueueReceive(q, &item, 0) == pdTRUE) {
         if (item) {

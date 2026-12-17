@@ -123,6 +123,15 @@ JsonDocument BruceConfig::toJson() const {
         qrEntry["content"] = entry.content;
     }
 
+    JsonArray alarmArray = setting["alarms"].to<JsonArray>();
+    for (const auto &a : alarms) {
+        JsonObject o = alarmArray.add<JsonObject>();
+        o["hour"] = a.hour;
+        o["minute"] = a.minute;
+        o["days"] = a.days;
+        o["enabled"] = a.enabled;
+    }
+
     return jsonDoc;
 }
 
@@ -490,6 +499,20 @@ void BruceConfig::fromFile(bool checkFS) {
     } else {
         count++;
         log_e("Fail to load qrCodes");
+    }
+
+    // Optional: older configs have no alarms, which is not a failure
+    alarms.clear();
+    if (!setting["alarms"].isNull()) {
+        for (JsonObject o : setting["alarms"].as<JsonArray>()) {
+            if (alarms.size() >= 8) break;
+            AlarmEntry a;
+            a.hour = (uint8_t)constrain(o["hour"] | 7, 0, 23);
+            a.minute = (uint8_t)constrain(o["minute"] | 0, 0, 59);
+            a.days = (uint8_t)((o["days"] | 0) & 0x7F);
+            a.enabled = o["enabled"] | true;
+            alarms.push_back(a);
+        }
     }
 
     validateConfig();
@@ -986,6 +1009,12 @@ void BruceConfig::removeDisabledMenu(String value) {
     auto it = std::find(disabledMenus.begin(), disabledMenus.end(), value);
     if (it == disabledMenus.end()) return;
     disabledMenus.erase(it);
+    saveFile();
+}
+
+void BruceConfig::setAlarms(const std::vector<AlarmEntry> &list) {
+    BruceConfigGuard configGuard;
+    alarms = list;
     saveFile();
 }
 

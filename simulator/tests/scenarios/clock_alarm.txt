@@ -1,0 +1,18 @@
+# Clock > Alarm > Add: editor. The hour starts at now+1, so the time line is masked.
+# ignore_top 140
+wait 9000
+swipe 205 460 205 140 300
+wait 700
+swipe 205 460 205 140 300
+wait 700
+swipe 205 460 205 140 300
+wait 700
+tap 75 240
+wait 1500
+tap 205 250
+wait 1200
+tap 205 312
+wait 800
+tap 205 90
+wait 800
+shot alarm_new.png

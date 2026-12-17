@@ -49,6 +49,12 @@ public:
         String menuName;
         String content;
     };
+    struct AlarmEntry {
+        uint8_t hour = 7;
+        uint8_t minute = 0;
+        uint8_t days = 0; // bit n = weekday n (0 = Sunday); 0 = once
+        bool enabled = true;
+    };
     struct EvilPortalEndpoints {
         String getCredsEndpoint;
         String setSsidEndpoint;
@@ -197,6 +203,8 @@ public:
     void setWifiApCreds(const String &ssid, const String &pwd);
     void setTerminalLog(bool value);
     void addWifiCredential(const String &ssid, const String &pwd);
+    std::vector<AlarmEntry> alarms = {};
+    void setAlarms(const std::vector<AlarmEntry> &list);
     void addQrCodeEntry(const String &menuName, const String &content);
     void removeQrCodeEntry(const String &menuName);
     String getWifiPassword(const String &ssid) const;

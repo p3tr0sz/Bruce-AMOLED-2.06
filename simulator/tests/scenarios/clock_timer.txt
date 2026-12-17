@@ -1,0 +1,16 @@
+# Clock > Timer: presets.
+# ignore_top 60
+wait 9000
+swipe 205 460 205 140 300
+wait 700
+swipe 205 460 205 140 300
+wait 700
+swipe 205 460 205 140 300
+wait 700
+tap 75 240
+wait 1500
+tap 205 250
+wait 1200
+tap 205 210
+wait 800
+shot timer_presets.png
