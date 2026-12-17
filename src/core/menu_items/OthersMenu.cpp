@@ -12,18 +12,24 @@
 #include "modules/others/u2f.h"
 // Removed: #include "modules/others/timer.h"
 
+static bool s_OthersMenu_reopen = false;
+
 void OthersMenu::optionsMenu() {
+    // Back is the hierarchy: leaving a sub-menu (Esc / swipe right) lands here again, in a loop
+    // rather than by the sub-menu calling optionsMenu() back, which nested one more frame per visit.
+    do {
+        s_OthersMenu_reopen = false;
     options = {
         {"QRCodes",      qrcode_menu                  },
         {"Megalodon",    shark_setup                  },
 
 #if defined(HAS_MICROPHONE)
-        {"Microphone",   [this]() { micMenu(); }      }, //@deveclipse
+        {"Microphone",   [this]() { micMenu(); s_OthersMenu_reopen = true; }      }, //@deveclipse
 #endif
 
 // New consolidated BadUSB & HID submenu
 #if !defined(LITE_VERSION)
-        {"BadUSB & HID", [this]() { badUsbHidMenu(); }},
+        {"BadUSB & HID", [this]() { badUsbHidMenu(); s_OthersMenu_reopen = true; }},
 #endif
 
 #ifndef LITE_VERSION
@@ -35,6 +41,7 @@ void OthersMenu::optionsMenu() {
 
     addOptionToMainMenu();
     loopOptions(options, MENU_TYPE_SUBMENU, "Others");
+    } while (s_OthersMenu_reopen && !returnToMenu);
 }
 
 void OthersMenu::badUsbHidMenu() {
@@ -49,7 +56,6 @@ void OthersMenu::badUsbHidMenu() {
         {"USB U2F",      u2f_setup                                },
 #endif
 
-        {"Back",         [this]() { optionsMenu(); }              },
     };
 
     loopOptions(options, MENU_TYPE_SUBMENU, "BadUSB & HID");
@@ -61,7 +67,6 @@ void OthersMenu::micMenu() {
         {"Spectrum", mic_test                   },
         {"Record",   mic_record_app             },
 #endif
-        {"Back",     [this]() { optionsMenu(); }},
     };
 
     loopOptions(options, MENU_TYPE_SUBMENU, "Microphone");

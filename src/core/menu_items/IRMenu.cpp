@@ -9,7 +9,13 @@
 #if defined(ARDUINO_M5STICK_S3)
 #include <M5Unified.h>
 #endif
+static bool s_IRMenu_reopen = false;
+
 void IRMenu::optionsMenu() {
+    // Back is the hierarchy: leaving a sub-menu (Esc / swipe right) lands here again, in a loop
+    // rather than by the sub-menu calling optionsMenu() back, which nested one more frame per visit.
+    do {
+        s_IRMenu_reopen = false;
 #if defined(ARDUINO_M5STICK_S3)
     bool prevPower = M5.Power.getExtOutput();
     M5.Power.setExtOutput(true); // ENABLE 5V OUTPUT
@@ -21,7 +27,7 @@ void IRMenu::optionsMenu() {
 #if !defined(LITE_VERSION)
         {"IR Jammer", startIrJammer             }, // Simple frequency-adjustable jammer
 #endif
-        {"Config",    [this]() { configMenu(); }},
+        {"Config",    [this]() { configMenu(); s_IRMenu_reopen = true; }},
     };
     addOptionToMainMenu();
 
@@ -32,6 +38,7 @@ void IRMenu::optionsMenu() {
 #if defined(ARDUINO_M5STICK_S3)
     M5.Power.setExtOutput(prevPower);
 #endif
+    } while (s_IRMenu_reopen && !returnToMenu);
 }
 
 void IRMenu::configMenu() {
@@ -39,7 +46,6 @@ void IRMenu::configMenu() {
         {"Ir TX Pin", lambdaHelper(gsetIrTxPin, true)},
         {"Ir RX Pin", lambdaHelper(gsetIrRxPin, true)},
         {"Ir TX Repeats", setIrTxRepeats},
-        {"Back", [this]() { optionsMenu(); }},
     };
 
     loopOptions(options, MENU_TYPE_SUBMENU, "IR Config");

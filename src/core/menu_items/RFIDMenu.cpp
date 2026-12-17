@@ -13,7 +13,13 @@
 #ifndef LITE_VERSION
 #include "modules/rfid/emv_reader.hpp"
 #endif
+static bool s_RFIDMenu_reopen = false;
+
 void RFIDMenu::optionsMenu() {
+    // Back is the hierarchy: leaving a sub-menu (Esc / swipe right) lands here again, in a loop
+    // rather than by the sub-menu calling optionsMenu() back, which nested one more frame per visit.
+    do {
+        s_RFIDMenu_reopen = false;
     options = {
 #if !defined(REMOVE_RFID_HW_INTERFACE)  // Remove Hardware interface menu due to lack of external GPIO
         {"Read tag",    [=]() { TagOMatic(); }                     },
@@ -50,7 +56,7 @@ void RFIDMenu::optionsMenu() {
     options.push_back({"PN532 UART", [=]() { PN532KillerTools(); }});
 #endif
 #endif
-    options.push_back({"Config", [this]() { configMenu(); }});
+    options.push_back({"Config", [this]() { configMenu(); s_RFIDMenu_reopen = true; }});
 
 #if !defined(REMOVE_RFID_HW_INTERFACE)
 #ifndef LITE_VERSION
@@ -80,6 +86,7 @@ void RFIDMenu::optionsMenu() {
     else if (bruceConfigPins.rfidModule == ST25R3916_I2C_MODULE) txt += " (ST25R-I2C)";
 #endif
     loopOptions(options, MENU_TYPE_SUBMENU, txt.c_str());
+    } while (s_RFIDMenu_reopen && !returnToMenu);
 }
 
 void RFIDMenu::configMenu() {
@@ -88,7 +95,6 @@ void RFIDMenu::configMenu() {
         {"RFID Module", setRFIDModuleMenu          },
 #endif
         {"Add MIF Key", addMifareKeyMenu           },
-        {"Back",        [this]() { optionsMenu(); }},
     };
 
     loopOptions(options, MENU_TYPE_SUBMENU, "RFID Config");

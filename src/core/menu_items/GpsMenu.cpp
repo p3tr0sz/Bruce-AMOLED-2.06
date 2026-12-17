@@ -6,18 +6,25 @@
 #include "modules/gps/wardriving.h"
 #include <math.h>
 
+static bool s_GpsMenu_reopen = false;
+
 void GpsMenu::optionsMenu() {
+    // Back is the hierarchy: leaving a sub-menu (Esc / swipe right) lands here again, in a loop
+    // rather than by the sub-menu calling optionsMenu() back, which nested one more frame per visit.
+    do {
+        s_GpsMenu_reopen = false;
     options = {
-        {"Wardriving",  [this]() { wardrivingMenu(); }},
+        {"Wardriving",  [this]() { wardrivingMenu(); s_GpsMenu_reopen = true; }},
 #if !defined(LITE_VERSION)
         {"GPS Tracker", [=]() { GPSTracker(); }       },
 #endif
-        {"Config",      [this]() { configMenu(); }    },
+        {"Config",      [this]() { configMenu(); s_GpsMenu_reopen = true; }    },
     };
     addOptionToMainMenu();
 
     String txt = "GPS (" + String(bruceConfigPins.gpsBaudrate) + " bps)";
     loopOptions(options, MENU_TYPE_SUBMENU, txt.c_str());
+    } while (s_GpsMenu_reopen && !returnToMenu);
 }
 
 void GpsMenu::wardrivingMenu() {
@@ -25,7 +32,6 @@ void GpsMenu::wardrivingMenu() {
         {"Scan WiFi Networks", []() { Wardriving(true, false); }},
         {"Scan BLE Devices",   []() { Wardriving(false, true); }},
         {"Scan Both",          []() { Wardriving(true, true); } },
-        {"Back",               [this]() { optionsMenu(); }      },
     };
 
     loopOptions(options, MENU_TYPE_SUBMENU, "Wardriving");
@@ -34,7 +40,6 @@ void GpsMenu::configMenu() {
     options = {
         {"Baudrate", setGpsBaudrateMenu                                 },
         {"GPS Pins", [=]() { setUARTPinsMenu(bruceConfigPins.gps_bus); }},
-        {"Back",     [this]() { optionsMenu(); }                        },
     };
 
     loopOptions(options, MENU_TYPE_SUBMENU, "GPS Config");

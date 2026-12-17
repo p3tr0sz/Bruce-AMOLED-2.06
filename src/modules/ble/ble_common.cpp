@@ -79,7 +79,7 @@ void ble_info(const String &name, const String &address, const String &signal) {
 
     delay(300);
     while (!check(SelPress)) {
-        while (!check(SelPress)) { yield(); }
+        while (!check(SelPress) && !check(EscPress)) { yield(); }
         returnToMenu = true;
         break;
     }

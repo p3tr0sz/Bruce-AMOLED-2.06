@@ -1,4 +1,5 @@
 #include "scrollableTextArea.h"
+#include "hal/inputs/gesture.h" // SWIPE_* for touch scrolling and back
 #define _scrollBuffer tft
 ScrollableTextArea::ScrollableTextArea(const String &title)
     : firstVisibleLine{0}, _redraw{true}, _title(title), _fontSize(FP), _startX(BORDER_PAD_X),
@@ -76,6 +77,12 @@ void ScrollableTextArea::show(bool force) {
         yield();
     }
     while (!check(SelPress)) {
+        // Touch boards have no way to press Sel: a swipe to the right (back) or Esc leaves too
+        if (check(EscPress)) break;
+        if (touchSwipe == SWIPE_BACK) {
+            checkSwipe();
+            break;
+        }
         update();
         yield();
     }
@@ -109,6 +116,15 @@ void ScrollableTextArea::update(bool force) {
 
     if (check(PrevPress) || check(UpPress)) scrollUp();
     else if (check(NextPress) || check(DownPress)) scrollDown();
+    else {
+        // vertical swipes scroll with the finger: content follows it (swipe up shows what is below)
+        const uint8_t swipe = touchSwipe;
+        if (swipe == SWIPE_UP || swipe == SWIPE_DOWN) {
+            checkSwipe();
+            if (swipe == SWIPE_UP) scrollDown();
+            else scrollUp();
+        }
+    }
 
     draw(force);
 }

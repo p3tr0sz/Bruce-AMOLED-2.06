@@ -48,8 +48,13 @@
 // global toggle - controls whether scanNetworks includes hidden SSIDs
 bool showHiddenNetworks = false;
 
+static bool s_WifiMenu_reopen = false;
+
 void WifiMenu::optionsMenu() {
     returnToMenu = false;
+    // Leaving Config (Esc / swipe right) lands back here in a loop, not by Config calling us.
+    do {
+        s_WifiMenu_reopen = false;
     options.clear();
     // Note: WiFi features will cleanly stop WebUI automatically when they start
     // User can navigate menu normally even with WebUI active
@@ -112,18 +117,19 @@ void WifiMenu::optionsMenu() {
     options.push_back({"WiFi Pass Recovery", wifi_recover_menu});
 #endif
 
-    options.push_back({"Config", [this]() { configMenu(); }});
+    options.push_back({"Config", [this]() { configMenu(); s_WifiMenu_reopen = true; }});
 
     addOptionToMainMenu();
 
     loopOptions(options, MENU_TYPE_SUBMENU, "WiFi");
 
     options.clear();
+    } while (s_WifiMenu_reopen && !returnToMenu);
 }
 
 void WifiMenu::configMenu() {
     // Rebuild in a loop instead of re-entering configMenu() from the option lambdas, which grew the
-    // stack on every toggle. Only "Back" (or Esc) leaves.
+    // stack on every toggle. Esc / swipe right leaves, back to the WiFi menu: no Back entry.
     bool leave = false;
     while (!leave) {
     std::vector<Option> wifiOptions;
@@ -146,7 +152,6 @@ void WifiMenu::configMenu() {
                                evilOptions.push_back({"Rename /ssid", setEvilEndpointSsid});
                                evilOptions.push_back({"Allow /ssid access", setEvilAllowSetSsid});
                                evilOptions.push_back({"Display endpoints", setEvilAllowEndpointDisplay});
-                               evilOptions.push_back({"Back", []() {}});
                                loopOptions(evilOptions, MENU_TYPE_SUBMENU, "Evil Wifi Settings");
                            }});
 
@@ -162,11 +167,9 @@ void WifiMenu::configMenu() {
 
         wifiOptions.push_back(opt);
     }
-    wifiOptions.push_back({"Back", [&leave]() { leave = true; }});
     int sel = loopOptions(wifiOptions, MENU_TYPE_SUBMENU, "WiFi Config");
     if (sel == -1) leave = true;
     }
-    optionsMenu();
 }
 
 void WifiMenu::drawIcon(float scale) {

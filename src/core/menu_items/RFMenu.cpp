@@ -13,7 +13,13 @@
 #include "modules/rf/rf_waterfall.h"
 #include "modules/rf/rf_protopirate.h"
 
+static bool s_RFMenu_reopen = false;
+
 void RFMenu::optionsMenu() {
+    // Back is the hierarchy: leaving a sub-menu (Esc / swipe right) lands here again, in a loop
+    // rather than by the sub-menu calling optionsMenu() back, which nested one more frame per visit.
+    do {
+        s_RFMenu_reopen = false;
     options = {
         {"Scan/copy",       [=]() { RFScan(); }       },
 #if !defined(LITE_VERSION)
@@ -32,7 +38,7 @@ void RFMenu::optionsMenu() {
         {"Bruteforce",      rf_bruteforce             }, // dev_eclipse
         {"Jammer",          [=]() { RFJammer(true); } },
 #endif
-        {"Config",          [this]() { configMenu(); }},
+        {"Config",          [this]() { configMenu(); s_RFMenu_reopen = true; }},
     };
     addOptionToMainMenu();
 
@@ -42,6 +48,7 @@ void RFMenu::optionsMenu() {
     else txt += " Tx: " + String(bruceConfigPins.rfTx) + " Rx: " + String(bruceConfigPins.rfRx);
 
     loopOptions(options, MENU_TYPE_SUBMENU, txt.c_str());
+    } while (s_RFMenu_reopen && !returnToMenu);
 }
 
 void RFMenu::configMenu() {
@@ -50,7 +57,6 @@ void RFMenu::configMenu() {
         {"RF RX Pin", lambdaHelper(gsetRfRxPin, true)},
         {"RF Module", setRFModuleMenu},
         {"RF Frequency", setRFFreqMenu},
-        {"Back", [this]() { optionsMenu(); }},
     };
 
     loopOptions(options, MENU_TYPE_SUBMENU, "RF Config");

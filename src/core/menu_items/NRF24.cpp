@@ -6,7 +6,13 @@
 #include "modules/NRF24/nrf_mousejack.h"
 #include "modules/NRF24/nrf_spectrum.h"
 
+static bool s_NRF24Menu_reopen = false;
+
 void NRF24Menu::optionsMenu() {
+    // Back is the hierarchy: leaving a sub-menu (Esc / swipe right) lands here again, in a loop
+    // rather than by the sub-menu calling optionsMenu() back, which nested one more frame per visit.
+    do {
+        s_NRF24Menu_reopen = false;
     options.clear();
     options.push_back({"Information", nrf_info});
     options.push_back({"Spectrum", nrf_spectrum});
@@ -16,11 +22,12 @@ void NRF24Menu::optionsMenu() {
     options.push_back({"NRF Jammer", nrf_jammer});
 
     if (!bruceConfigPins.NRF24_presets.empty())
-        options.push_back({"Config pins", [this]() { configMenu(); }});
+        options.push_back({"Config pins", [this]() { configMenu(); s_NRF24Menu_reopen = true; }});
 
     addOptionToMainMenu();
 
     loopOptions(options, MENU_TYPE_SUBMENU, "NRF24");
+    } while (s_NRF24Menu_reopen && !returnToMenu);
 }
 
 void NRF24Menu::configMenu() {
@@ -43,7 +50,6 @@ void NRF24Menu::configMenu() {
              }}
         );
     }
-    options.push_back({"Back", [this]() { optionsMenu(); }});
 
     loopOptions(options, MENU_TYPE_SUBMENU, "RF Config", idx);
 }
