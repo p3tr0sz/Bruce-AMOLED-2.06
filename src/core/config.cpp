@@ -924,14 +924,8 @@ void BruceConfig::setMainMenuStyle(int value) {
 }
 
 void BruceConfig::validateMainMenuStyle() {
-#if defined(HAS_WATCH_HOME)
-    // The watch UI is built around the grid; a carousel from a config copied off another Bruce
-    // device (the SD card is read first) leaves one icon and a lot of empty screen.
-    mainMenuStyle = MAIN_MENU_GRID;
-#else
     if (mainMenuStyle < MAIN_MENU_CAROUSEL || mainMenuStyle > MAIN_MENU_GRID)
         mainMenuStyle = MAIN_MENU_CAROUSEL;
-#endif
 }
 
 void BruceConfig::setBadUSBBLEKeyboardLayout(int value) {
