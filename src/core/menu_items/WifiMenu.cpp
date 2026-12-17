@@ -1,4 +1,5 @@
 #include "modules/wifi/wifite.h"
+#include "modules/wifi/wifi_provision.h"
 #include "WifiMenu.h"
 #include "core/display.h"
 #include "core/settings.h"
@@ -55,6 +56,7 @@ void WifiMenu::optionsMenu() {
     if (!WiFi.isConnected() && !WiFi.AP.started()) {
         options = {
             {"Connect to Wifi", lambdaHelper(wifiConnectMenu, WIFI_STA)},
+            {"Join via Phone", wifiProvisionFromPhone},
             {"Start WiFi AP", [=]() {
                  wifiConnectMenu(WIFI_AP);
                  displayInfo("pwd: " + bruceConfig.wifiAp.pwd, true);
