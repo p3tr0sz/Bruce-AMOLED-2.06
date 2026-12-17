@@ -31,7 +31,13 @@ public:
     String getName() const { return String(_name); }
 
     void draw(float scale = 1) {
-        if (rotation != bruceConfigPins.rotation) resetCoordinates();
+        // The member initialisers ran when the menu objects were constructed, before the panel
+        // size was known (tftWidth was still the landscape value on a portrait panel, which put
+        // the carousel icon and label well right of centre), so lay out once at the first draw.
+        if (!coordinatesReady || rotation != bruceConfigPins.rotation) {
+            resetCoordinates();
+            coordinatesReady = true;
+        }
         if (!checkTheme()) {
             tft.fillRect(0, 27, tftWidth, tftHeight - 27, bruceConfig.bgColor);
             drawIcon(scale);
@@ -146,6 +152,7 @@ public:
 protected:
     const char *_name = "";
     uint8_t rotation = ROTATION;
+    bool coordinatesReady = false;
 
     int iconAreaH =
         ((tftHeight - 2 * BORDER_PAD_Y) % 2 == 0 ? tftHeight - 2 * BORDER_PAD_Y
