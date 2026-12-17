@@ -74,21 +74,35 @@ void Pn532ble::loop() {
     }
 }
 
-void Pn532ble::selectMode() {
-    options = {};
-    if (pn532_ble.isConnected()) {
-        options.push_back({"Scan Tag", [this]() { scanTagMenu(); }});
-        options.push_back({"Read Tag", [this]() { readTagMenu(); }});
-        options.push_back({"Emulate Tag", [this]() { loadNdefEmulateMenu(); }});
-        if (mfd.size() > 0 || mfud.size() > 0 || iso15dump.size() > 0) {
-            options.push_back({"Write Dump", [this]() { writeDumpMenu(); }});
-            options.push_back({"Save Dump", [this]() { saveDumpMenu(); }});
-        };
-    }
-    options.push_back({"Load Dump", [this]() { loadDumpMenu(); }});
-    options.push_back({"Back", [this]() { setMode(STANDBY_MODE); }});
+// A mode that ran (scan, read, ...) sends the user back to the tag screen. Leaving a sub-menu with
+// Esc / swipe right comes back to this list instead, in a loop: no "Back" entry calling us again.
+static bool s_pn532ModeRan = false;
 
-    loopOptions(options);
+void Pn532ble::selectMode() {
+    bool reopen;
+    do {
+        reopen = false;
+        s_pn532ModeRan = false;
+        options = {};
+        auto sub = [this, &reopen](void (Pn532ble::*menu)()) {
+            return [this, &reopen, menu]() {
+                (this->*menu)();
+                reopen = !s_pn532ModeRan;
+            };
+        };
+        if (pn532_ble.isConnected()) {
+            options.push_back({"Scan Tag", sub(&Pn532ble::scanTagMenu)});
+            options.push_back({"Read Tag", sub(&Pn532ble::readTagMenu)});
+            options.push_back({"Emulate Tag", sub(&Pn532ble::loadNdefEmulateMenu)});
+            if (mfd.size() > 0 || mfud.size() > 0 || iso15dump.size() > 0) {
+                options.push_back({"Write Dump", sub(&Pn532ble::writeDumpMenu)});
+                options.push_back({"Save Dump", sub(&Pn532ble::saveDumpMenu)});
+            };
+        }
+        options.push_back({"Load Dump", sub(&Pn532ble::loadDumpMenu)});
+
+        loopOptions(options);
+    } while (reopen);
 }
 
 void Pn532ble::scanTagMenu() {
@@ -101,7 +115,6 @@ void Pn532ble::scanTagMenu() {
         options.push_back({"Scan EM4100", [this]() { setMode(LF_EM4100_SCAN_MODE); }});
     }
 
-    options.push_back({"Back", [this]() { selectMode(); }});
 
     loopOptions(options);
 }
@@ -117,7 +130,6 @@ void Pn532ble::readTagMenu() {
         options.push_back({"Read EM4100", [this]() { setMode(LF_EM4100_SCAN_MODE); }});
     }
 
-    options.push_back({"Back", [this]() { selectMode(); }});
 
     loopOptions(options);
 }
@@ -137,7 +149,6 @@ void Pn532ble::writeDumpMenu() {
         options.push_back({"Write ISO15693", [this]() { setMode(HF_ISO15693_WRITE_MODE); }});
     }
 
-    options.push_back({"Back", [this]() { selectMode(); }});
 
     loopOptions(options);
 }
@@ -180,7 +191,6 @@ void Pn532ble::saveDumpMenu() {
                            }});
     }
 
-    options.push_back({"Back", [this]() { selectMode(); }});
     loopOptions(options);
 }
 
@@ -189,7 +199,6 @@ void Pn532ble::loadDumpMenu() {
         {"Load MFC",      [this]() { setMode(HF_MF_LOAD_DUMP_MODE); }      },
         {"Load MFU",      [this]() { setMode(HF_MFU_LOAD_DUMP_MODE); }     },
         {"Load ISO15693", [this]() { setMode(HF_ISO15693_LOAD_DUMP_MODE); }},
-        {"Back",          [this]() { selectMode(); }                       },
     };
 
     loopOptions(options);
@@ -197,17 +206,18 @@ void Pn532ble::loadDumpMenu() {
 
 void Pn532ble::loadNdefEmulateMenu() {
     String prefix = "";
+    bool chosen = false;
 
     options = {
-        {"Visit Bruce", [&]() { prefix = "https://bruce.computer"; }},
-        {"Open Url",    [&]() { prefix = "https://"; }              },
-        {"Phone Call",  [&]() { prefix = "tel:"; }                  },
-        {"Send Email",  [&]() { prefix = "mailto:"; }               },
-        {"Custom",      [&]() { prefix = ""; }                      },
-        {"Back",        [&]() { selectMode(); }                     },
+        {"Visit Bruce", [&]() { prefix = "https://bruce.computer"; chosen = true; }},
+        {"Open Url",    [&]() { prefix = "https://"; chosen = true; }              },
+        {"Phone Call",  [&]() { prefix = "tel:"; chosen = true; }                  },
+        {"Send Email",  [&]() { prefix = "mailto:"; chosen = true; }               },
+        {"Custom",      [&]() { prefix = ""; chosen = true; }                      },
     };
     delay(200);
     loopOptions(options);
+    if (!chosen) return; // Esc / swipe back: nothing picked, no keyboard
 
     String ndef_data = keyboard(prefix, 255, "NDEF data:");
     if (ndef_data == "\x1B") return;
@@ -218,6 +228,7 @@ void Pn532ble::loadNdefEmulateMenu() {
 
 void Pn532ble::setMode(AppMode mode) {
     currentMode = mode;
+    if (mode != STANDBY_MODE) s_pn532ModeRan = true;
 
     displayBanner();
     switch (mode) {

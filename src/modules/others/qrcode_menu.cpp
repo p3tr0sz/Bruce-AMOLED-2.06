@@ -81,11 +81,11 @@ void qrcode_menu() {
 }
 
 void custom_qrcode_menu() {
+    // Esc / swipe right leaves to the QR code list; no "Back" entry re-entering it.
     options = {
         {"Display",      display_custom_qrcode  },
         {"Save&Display", save_and_display_qrcode},
         {"Remove",       remove_custom_qrcode   },
-        {"Back",         qrcode_menu            }
     };
     loopOptions(options);
 }
@@ -121,7 +121,7 @@ void remove_custom_qrcode() {
     if (bruceConfig.qrCodes.empty()) {
         displayInfo("There is nothing to remove!");
         delay(1000);
-        custom_qrcode_menu();
+        return;
     }
     std::vector<Option> options;
 
@@ -130,11 +130,8 @@ void remove_custom_qrcode() {
         options.emplace_back(entry.menuName.c_str(), [=]() {
             bruceConfig.removeQrCodeEntry(entry.menuName);
             log_i("Removed QR code: %s", entry.menuName.c_str());
-            custom_qrcode_menu();
         });
     }
-
-    options.emplace_back("Back", [=]() { custom_qrcode_menu(); });
 
     loopOptions(options);
 }
