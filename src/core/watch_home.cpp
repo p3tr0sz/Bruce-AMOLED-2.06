@@ -81,12 +81,14 @@ void drawTile(const Tile &t, bool pressed = false) {
     tft.fillRoundRect(t.x, t.y, t.w, t.h, 18, fill);
     const int box = t.h - 28;
     t.item->drawIconInBox(t.x + 12 + box / 2, t.y + t.h / 2, box, bruceConfig.priColor, fill);
-    tft.setTextSize(FP);
+    // One size below the body text: the tile is narrow and "Config" has to fit beside the icon
+    const int labelSize = FP > 2 ? FP - 1 : FP;
+    tft.setTextSize(labelSize);
     tft.setTextColor(bruceConfig.priColor, fill);
     tft.setTextDatum(TL_DATUM);
     const int textX = t.x + 12 + box + 10;
-    const int maxChars = max(1, (t.x + t.w - 8 - textX) / (LW * FP));
-    tft.drawString(t.item->getName().substring(0, maxChars), textX, t.y + (t.h - LH * FP) / 2, 1);
+    const int maxChars = max(1, (t.x + t.w - 8 - textX) / (LW * labelSize));
+    tft.drawString(t.item->getName().substring(0, maxChars), textX, t.y + (t.h - LH * labelSize) / 2, 1);
 }
 
 void drawBattery() {

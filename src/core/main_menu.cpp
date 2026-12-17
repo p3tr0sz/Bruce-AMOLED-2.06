@@ -180,7 +180,8 @@ void MainMenu::buildGridLayout(int itemCount) {
     if (_grid.visibleRows > _grid.rows) _grid.visibleRows = _grid.rows;
     _grid.cellH = areaH / _grid.visibleRows; // fills whatever height is actually available
 
-    _grid.labelSize = _grid.cellW >= 8 * LW * FM ? FM : FP;
+    // 8 chars is "Ethernet", the longest app name: drop a size until it fits the cell
+    _grid.labelSize = _grid.cellW >= 8 * LW * FM ? FM : (_grid.cellW >= 8 * LW * FP ? FP : (FP > 1 ? FP - 1 : FP));
     // Everything the cell has left once the label and a thin margin are taken out
     _grid.iconBox = _grid.cellH - LH * _grid.labelSize - 6;
     if (_grid.iconBox > _grid.cellW - 4) _grid.iconBox = _grid.cellW - 4; // narrow cells cap it
