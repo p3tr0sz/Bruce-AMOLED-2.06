@@ -84,7 +84,7 @@ const char PAGE[] PROGMEM =
     "list.classList.remove('hide');sub.textContent='Pick your Wi-Fi network.';};"
     "document.getElementById('go').onclick=function(){if(!sel)return;"
     "var b=new URLSearchParams();b.set('ssid',sel.ssid);b.set('pass',pass.value);"
-    "fetch('/prov/connect',{method:'POST',body:b}).then(function(){show('connecting');"
+    "fetch('/prov/connect',{method:'POST',body:b}).then(function(r){if(!r.ok){alert('Password must be 8-63 characters.');return;}show('connecting');"
     "if(poll)clearInterval(poll);poll=setInterval(status,1500);status();});};"
     "function status(){fetch('/prov/status').then(r=>r.json()).then(d=>{"
     "if(d.state==='connected'){clearInterval(poll);show('connected');}"
@@ -100,10 +100,16 @@ void handleScan(AsyncWebServerRequest *request) {
     int n = WiFi.scanComplete();
     bool scanning = (n == WIFI_SCAN_RUNNING);
     uint32_t now = millis();
-    bool stale;
+    bool stale, connecting;
     {
         Guard g;
         stale = (now - sh.lastScanMs) > SCAN_STALE_MS;
+        connecting = sh.hasPending || sh.state == PROV_CONNECTING;
+    }
+    // a scan started while the station is joining can abort the join: hold off until it is done
+    if (connecting) {
+        stale = false;
+        if (n == WIFI_SCAN_FAILED) n = 0;
     }
 
     String out = "{\"scanning\":";
@@ -148,10 +154,15 @@ void handleConnect(AsyncWebServerRequest *request) {
         request->send(400, "application/json", "{\"ok\":false}");
         return;
     }
+    const String pass = request->hasArg("pass") ? request->arg("pass") : String();
+    if (pass.length() > 0 && (pass.length() < 8 || pass.length() > 63)) { // WPA passphrase is 8-63 chars
+        request->send(400, "application/json", "{\"ok\":false,\"error\":\"password must be 8-63 characters\"}");
+        return;
+    }
     {
         Guard g;
         sh.pendingSsid = request->arg("ssid");
-        sh.pendingPass = request->hasArg("pass") ? request->arg("pass") : String();
+        sh.pendingPass = pass;
         sh.targetSsid = sh.pendingSsid;
         sh.resultIp = "";
         sh.hasPending = true;
@@ -275,9 +286,13 @@ void wifiProvisionFromPhone() {
             padprintln(ssid);
             WiFi.begin(ssid.c_str(), pass.length() ? pass.c_str() : nullptr);
             uint32_t start = millis();
+            bool cancelled = false;
             while (!WiFi.isConnected() && millis() - start < CONNECT_TIMEOUT_MS) {
                 dns.processNextRequest();
-                if (check(EscPress)) break;
+                if (check(EscPress)) {
+                    cancelled = true;
+                    break;
+                }
                 vTaskDelay(100 / portTICK_PERIOD_MS);
             }
             if (WiFi.isConnected()) {
@@ -304,6 +319,7 @@ void wifiProvisionFromPhone() {
                 Guard g;
                 sh.state = PROV_FAILED;
             }
+            if (cancelled) break; // Esc while joining leaves the setup, same as Esc on the QR screen
             displayError("Could not join " + ssid, true);
             {
                 Guard g;

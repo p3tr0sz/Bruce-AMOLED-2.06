@@ -200,8 +200,9 @@ void ring(RingKind kind, uint8_t hour, uint8_t minute) {
         if (chosen != -1) break;
         vTaskDelay(pdMS_TO_TICKS(20));
     }
-    // "Snooze" is the first button of an alarm ring; Esc / swipe back / Stop all stop it
-    if (kind == RING_ALARM && chosen == 0) {
+    // "Snooze" is the first button of an alarm ring; Esc / swipe back / Stop all stop it.
+    // An alarm nobody answered snoozes, as phones do, rather than going silent for good.
+    if (kind == RING_ALARM && (chosen == 0 || chosen == -1)) {
         snooze.active = true;
         snooze.dueMs = millis() + SNOOZE_MIN * 60000UL;
         snooze.hour = hour;
@@ -448,10 +449,10 @@ bool editAlarm(int index) {
         {20, top + bh + 10, cw, bh, "Min -", false},
         {20 + cw + 12, top + bh + 10, cw, bh, "Min +", false},
         {20, top + 2 * (bh + 10), tftWidth - 40, bh, "", false},
-        {20, top + 3 * (bh + 10), cw, bh, "Delete", false},
+        {20, top + 3 * (bh + 10), cw, bh, isNew ? "Cancel" : "Delete", false},
         {20 + cw + 12, top + 3 * (bh + 10), cw, bh, "Save", true},
     };
-    const int nb = isNew ? 7 : 7;
+    const int nb = 7;
     int focus = 6;
     auto draw = [&]() {
         tft.fillScreen(bruceConfig.bgColor);

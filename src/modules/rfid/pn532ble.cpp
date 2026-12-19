@@ -77,17 +77,21 @@ void Pn532ble::loop() {
 // A mode that ran (scan, read, ...) sends the user back to the tag screen. Leaving a sub-menu with
 // Esc / swipe right comes back to this list instead, in a loop: no "Back" entry calling us again.
 static bool s_pn532ModeRan = false;
+static bool s_pn532Reopen = false;
 
 void Pn532ble::selectMode() {
-    bool reopen;
     do {
-        reopen = false;
+        s_pn532Reopen = false;
         s_pn532ModeRan = false;
         options = {};
-        auto sub = [this, &reopen](void (Pn532ble::*menu)()) {
-            return [this, &reopen, menu]() {
-                (this->*menu)();
-                reopen = !s_pn532ModeRan;
+        // The sub-menu reassigns the global `options`, which destroys this closure while it runs:
+        // copy the captures to locals first and touch only statics after the call.
+        auto sub = [this](void (Pn532ble::*menu)()) {
+            return [this, menu]() {
+                Pn532ble *self = this;
+                auto fn = menu;
+                (self->*fn)();
+                s_pn532Reopen = !s_pn532ModeRan;
             };
         };
         if (pn532_ble.isConnected()) {
@@ -102,7 +106,7 @@ void Pn532ble::selectMode() {
         options.push_back({"Load Dump", sub(&Pn532ble::loadDumpMenu)});
 
         loopOptions(options);
-    } while (reopen);
+    } while (s_pn532Reopen);
 }
 
 void Pn532ble::scanTagMenu() {
