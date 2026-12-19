@@ -5,6 +5,9 @@
 #include "hal/inputs/gesture.h"
 #include "modules/others/audio.h"
 #include <globals.h>
+#if defined(USE_CANVAS) && defined(CANVAS_FLUSH_TASK)
+#include <canvas/Arduino_Canvas.h>
+#endif
 
 namespace {
 
@@ -37,6 +40,14 @@ struct {
 } snooze;
 
 int32_t lastAlarmMinute = -1;
+// The clock apps tick the engine themselves and redraw after a ring
+bool s_inClockApp = false;
+struct InClockApp {
+    bool was = s_inClockApp;
+    InClockApp() { s_inClockApp = true; }
+    ~InClockApp() { s_inClockApp = was; }
+};
+TaskHandle_t mainTask = nullptr; // the task that runs the UI; learnt from clockEngineTick()
 uint32_t lastTickMs = 0;
 bool inRing = false;
 
@@ -169,8 +180,37 @@ String hms(uint32_t totalSec) {
 // ---- ring screen ----
 enum RingKind : uint8_t { RING_TIMER, RING_ALARM };
 
+// With a PSRAM framebuffer, keep what was on screen and put it back after the ring: the ring can
+// land in the middle of any app (via check()), and most apps only redraw what changes.
+struct ScreenKeep {
+#if defined(USE_CANVAS) && defined(CANVAS_FLUSH_TASK)
+    uint16_t *copy = nullptr;
+    size_t bytes = 0;
+    uint16_t *fb() {
+        auto *canvas = static_cast<Arduino_Canvas *>(tft.native());
+        return canvas ? canvas->getFramebuffer() : nullptr;
+    }
+    ScreenKeep() {
+        uint16_t *f = fb();
+        if (!f) return;
+        bytes = (size_t)tft.width() * tft.height() * sizeof(uint16_t);
+        copy = (uint16_t *)ps_malloc(bytes);
+        if (copy) memcpy(copy, f, bytes);
+    }
+    void restore() {
+        uint16_t *f = fb();
+        if (!copy || !f) return;
+        memcpy(f, copy, bytes); // the flush task diffs the framebuffer, so it sends this itself
+    }
+    ~ScreenKeep() { free(copy); }
+#else
+    void restore() {}
+#endif
+};
+
 void ring(RingKind kind, uint8_t hour, uint8_t minute) {
     inRing = true;
+    ScreenKeep keep;
     wakeUpScreen(); // a dimmed or dark screen comes back before the buttons are drawn
     Scope scope;
     const int bh = btnH();
@@ -208,6 +248,7 @@ void ring(RingKind kind, uint8_t hour, uint8_t minute) {
         snooze.hour = hour;
         snooze.minute = minute;
     }
+    keep.restore();
     inRing = false;
 }
 
@@ -225,6 +266,7 @@ String swFormat(uint32_t ms) {
 } // namespace
 
 void stopwatchApp() {
+    InClockApp inApp;
     Scope scope;
     const int bh = btnH();
     const int sh = screenH();
@@ -319,6 +361,7 @@ const uint16_t PRESET_MIN[6] = {1, 3, 5, 10, 15, 30};
 } // namespace
 
 void timerApp() {
+    InClockApp inApp;
     Scope scope;
     const int bh = btnH();
     const int sh = screenH();
@@ -507,6 +550,7 @@ bool editAlarm(int index) {
 } // namespace
 
 void alarmApp() {
+    InClockApp inApp;
     Scope scope;
     const int bh = btnH();
     const int sh = screenH();
@@ -573,6 +617,7 @@ void alarmApp() {
 // ---- engine ----
 bool clockEngineTick() {
     if (inRing) return false;
+    if (!mainTask) mainTask = xTaskGetCurrentTaskHandle(); // first caller is the UI loop
     const uint32_t ms = millis();
     if (ms - lastTickMs < TICK_PERIOD_MS) return false;
     lastTickMs = ms;
@@ -608,4 +653,13 @@ bool clockEngineTick() {
         return true;
     }
     return false;
+}
+
+// Rings from inside apps that only poll buttons. ring() restores the framebuffer where there is
+// one; elsewhere the app's screen is stale until it next redraws, which beats a silent alarm.
+void clockServiceFromCheck() {
+    if (inRing || s_inClockApp || !mainTask) return;
+    if (millis() - lastTickMs < TICK_PERIOD_MS) return;
+    if (xTaskGetCurrentTaskHandle() != mainTask) return;
+    clockEngineTick();
 }

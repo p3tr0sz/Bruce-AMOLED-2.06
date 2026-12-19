@@ -247,7 +247,12 @@ void inputLock();
 bool takeTouch(int &x, int &y);
 void inputUnlock();
 
+// Lets a due timer / alarm ring from inside any app: every app loop polls check(). Rate limited,
+// main task only, a no-op while ringing (modules/others/clock_apps.cpp).
+void clockServiceFromCheck();
+
 extern inline bool check(volatile bool &btn, bool resetButtonStatus = true) {
+    clockServiceFromCheck();
     if (!btn) return false;
 #ifdef HAS_ENCODER
     // NextPress/PrevPress here are rotary-encoder-derived, not raw mechanical

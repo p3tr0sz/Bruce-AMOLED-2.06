@@ -2,8 +2,8 @@
 #define __CLOCK_APPS_H__
 
 // Stopwatch, Timer and Alarm as apps of their own. Their state is kept while the app is closed:
-// a running timer or an enabled alarm keeps counting, and rings (full screen, Stop / Snooze)
-// the next time the main task is at a menu, the home screen or one of these apps.
+// a running timer or an enabled alarm keeps counting, and rings (full screen, Stop / Snooze),
+// over whatever app is open: check() polls the engine (clockServiceFromCheck in globals.h).
 
 void stopwatchApp();
 void timerApp();
