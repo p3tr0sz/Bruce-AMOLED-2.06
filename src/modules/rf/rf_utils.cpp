@@ -383,7 +383,9 @@ void initCC1101once(SPIClass *SSPI) {
         bruceConfigPins.CC1101_bus.mosi,
         bruceConfigPins.CC1101_bus.cs
     );
-    ELECHOUSE_cc1101.setGDO0(bruceConfigPins.CC1101_bus.io0); // use Gdo0 for both Tx and Rx
+    // use Gdo0 for both Tx and Rx; setGDO0() does pinMode(), which logs "Invalid IO 255" for an
+    // unwired GDO0 (boards with no CC1101), so only hand it a real pin
+    if (bruceConfigPins.CC1101_bus.io0 >= 0) ELECHOUSE_cc1101.setGDO0(bruceConfigPins.CC1101_bus.io0);
 
     return;
 }

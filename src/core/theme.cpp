@@ -20,6 +20,8 @@ FS *BruceTheme::themeFS(void) {
 bool BruceTheme::openThemeFile(FS *fs, String filepath, bool overwriteConfigSettings) {
 
     if (fs == nullptr) return true;
+    // No theme set (empty path): exists("") would log "does not start with /" on every boot
+    if (filepath.length() == 0 || filepath[0] != '/') return false;
     if (!fs->exists(filepath)) return false;
     File file;
     file = fs->open(filepath, FILE_READ);
