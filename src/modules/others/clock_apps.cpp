@@ -13,6 +13,7 @@ namespace {
 
 constexpr int ALARM_MAX = 8;
 constexpr int SNOOZE_MIN = 9;
+constexpr uint8_t MAX_AUTO_SNOOZES = 3; // an alarm left ringing re-rings this many times, then stops
 constexpr uint32_t RING_TIMEOUT_MS = 60000;
 constexpr uint32_t TICK_PERIOD_MS = 250;
 
@@ -37,6 +38,7 @@ struct {
     bool active = false;
     uint32_t dueMs = 0;
     uint8_t hour = 0, minute = 0;
+    uint8_t autoCount = 0; // unanswered rings in a row
 } snooze;
 
 int32_t lastAlarmMinute = -1;
@@ -241,8 +243,21 @@ void ring(RingKind kind, uint8_t hour, uint8_t minute) {
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     // "Snooze" is the first button of an alarm ring; Esc / swipe back / Stop all stop it.
-    // An alarm nobody answered snoozes, as phones do, rather than going silent for good.
-    if (kind == RING_ALARM && (chosen == 0 || chosen == -1)) {
+    // An alarm nobody answered snoozes, as phones do, up to MAX_AUTO_SNOOZES times in a row;
+    // a tap on Snooze always snoozes and starts the count again.
+    bool doSnooze = false;
+    if (kind == RING_ALARM) {
+        if (chosen == 0) {
+            snooze.autoCount = 0;
+            doSnooze = true;
+        } else if (chosen == -1 && snooze.autoCount < MAX_AUTO_SNOOZES) {
+            snooze.autoCount++;
+            doSnooze = true;
+        } else {
+            snooze.autoCount = 0; // Stop, or out of auto snoozes
+        }
+    }
+    if (doSnooze) {
         snooze.active = true;
         snooze.dueMs = millis() + SNOOZE_MIN * 60000UL;
         snooze.hour = hour;
