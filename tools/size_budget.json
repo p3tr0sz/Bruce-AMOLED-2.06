@@ -1,0 +1,21 @@
+{
+  "headroom": {
+    "app_image": 65536,
+    "dram": 4096,
+    "iram": 2048
+  },
+  "envs": {
+    "waveshare-amoled-2-06": {
+      "partitions": "custom_16Mb.csv",
+      "app_image": 4247552,
+      "dram": 135168,
+      "iram": 114688
+    },
+    "lilygo-t-watch-ultra": {
+      "partitions": "custom_16Mb.csv",
+      "app_image": 4653056,
+      "dram": 135168,
+      "iram": 110592
+    }
+  }
+}

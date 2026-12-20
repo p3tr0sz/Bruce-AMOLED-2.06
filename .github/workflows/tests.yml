@@ -91,3 +91,37 @@ jobs:
             simulator/tests/out/*.stderr.txt
             simulator/tests/out/*.png
           if-no-files-found: ignore
+
+  size:
+    name: Size budget (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [waveshare-amoled-2-06, lilygo-t-watch-ultra]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'boards/**/*.ini') }}
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib libc6-dev-i386
+          pip install platformio requests esptool intelhex
+
+      - name: Build firmware
+        run: platformio run -e ${{ matrix.env }}
+
+      - name: Check size budget
+        run: python3 tools/size_budget.py -e ${{ matrix.env }}
