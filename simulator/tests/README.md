@@ -19,6 +19,23 @@ python3 run.py --list              # list scenario names
 python3 run.py --update            # re-capture the baselines (after an INTENTIONAL UI change)
 ```
 
+## Sanitizer run
+
+The same scenarios run against a simulator built with AddressSanitizer and UndefinedBehaviorSanitizer
+catch memory errors (use-after-free, overflows) and undefined behaviour in the UI code:
+
+```sh
+cmake -S simulator -B simulator/build-asan -DBRUCE_SIM_SANITIZE=address,undefined
+cmake --build simulator/build-asan -j
+BRUCE_SIM=simulator/build-asan/bruce-sim BRUCE_SIM_TIMEOUT=300 python3 simulator/tests/run.py
+```
+
+`BRUCE_SIM` selects the simulator binary and `BRUCE_SIM_TIMEOUT` raises the per-scenario timeout
+(in seconds; the sanitizer build is slower). A scenario fails on any sanitizer report, even if
+the simulator exits cleanly, and its stderr is saved as `out/<scenario>.stderr.txt`. On Linux, set
+`ASAN_OPTIONS=detect_leaks=0`: the firmware never frees its globals, so leak reports at exit are
+noise.
+
 No third-party packages — the PNG comparison is pure standard-library Python 3.
 
 A failure writes `out/<scenario>__<shot>.expected.png`, `.actual.png` and `.diff.png` (changed

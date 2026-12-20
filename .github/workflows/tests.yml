@@ -55,3 +55,39 @@ jobs:
           name: ui-test-diffs
           path: simulator/tests/out/*.png
           if-no-files-found: ignore
+
+  sanitizers:
+    name: UI tests under ASan + UBSan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev cmake
+
+      - name: Build simulator with sanitizers
+        run: |
+          cmake -S simulator -B simulator/build-asan -DBRUCE_SIM_SANITIZE=address,undefined
+          cmake --build simulator/build-asan -j"$(nproc)"
+
+      # Screenshots are compared too, but the point of this job is memory errors and undefined
+      # behaviour. Leak checking is off: the firmware never frees its globals at exit.
+      - name: Run UI tests
+        env:
+          BRUCE_SIM: simulator/build-asan/bruce-sim
+          BRUCE_SIM_TIMEOUT: "300"
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=0
+          UBSAN_OPTIONS: print_stacktrace=1
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: python3 simulator/tests/run.py
+
+      - name: Upload sanitizer logs and diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitizer-logs
+          path: |
+            simulator/tests/out/*.stderr.txt
+            simulator/tests/out/*.png
+          if-no-files-found: ignore

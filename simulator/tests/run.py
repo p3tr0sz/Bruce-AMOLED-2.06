@@ -24,7 +24,10 @@ import os, sys, zlib, struct, subprocess, shutil, tempfile, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-SIM = os.path.join(HERE, "..", "build", "bruce-sim")
+# BRUCE_SIM picks another simulator binary, e.g. the sanitizer build in simulator/build-asan
+SIM = os.path.abspath(os.environ.get("BRUCE_SIM") or os.path.join(HERE, "..", "build", "bruce-sim"))
+# Sanitizer reports in the simulator's stderr fail the scenario even if it exited cleanly
+SANITIZER_MARKERS = ("ERROR: AddressSanitizer", "runtime error:", "ERROR: LeakSanitizer")
 SD_SRC = os.path.join(REPO, "sd_files")
 SCEN_DIR = os.path.join(HERE, "scenarios")
 BASE_DIR = os.path.join(HERE, "baselines")
@@ -146,7 +149,7 @@ def run_sim(script, outdir):
         cwd=outdir,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=int(os.environ.get("BRUCE_SIM_TIMEOUT", "120")),
     )
     return r
 
@@ -241,6 +244,14 @@ def main():
             r = run_sim(script, outdir)
         except subprocess.TimeoutExpired:
             failures.append(f"{name}: simulator timed out")
+            continue
+        report = next((m for m in SANITIZER_MARKERS if m in r.stderr), None)
+        if report or r.returncode != 0:
+            log = os.path.join(OUT_DIR, name + ".stderr.txt")
+            with open(log, "w") as f:
+                f.write(r.stderr)
+        if report:
+            failures.append(f"{name}: sanitizer report ({report}), full log in {log}")
             continue
         if r.returncode != 0:
             failures.append(f"{name}: simulator exited with {r.returncode}\n{r.stderr[-400:]}")

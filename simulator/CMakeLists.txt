@@ -3,6 +3,7 @@
 #
 #   cmake -S simulator -B simulator/build && cmake --build simulator/build -j
 #   simulator/build/bruce-sim --data simulator/data
+#   Sanitizers: add -DBRUCE_SIM_SANITIZE=address,undefined (see below)
 cmake_minimum_required(VERSION 3.16)
 project(bruce-sim LANGUAGES C CXX)
 
@@ -12,6 +13,15 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+# Sanitizer build, e.g. -DBRUCE_SIM_SANITIZE=address,undefined into its own build dir:
+#   cmake -S simulator -B simulator/build-asan -DBRUCE_SIM_SANITIZE=address,undefined
+# UBSan aborts on the first report so a test run fails instead of logging and carrying on.
+set(BRUCE_SIM_SANITIZE "" CACHE STRING "Sanitizers for the simulator (e.g. address,undefined)")
+if(BRUCE_SIM_SANITIZE)
+  add_compile_options(-fsanitize=${BRUCE_SIM_SANITIZE} -fno-omit-frame-pointer -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=${BRUCE_SIM_SANITIZE})
 endif()
 
 set(FW ${CMAKE_CURRENT_SOURCE_DIR}/..)   # firmware repository root
