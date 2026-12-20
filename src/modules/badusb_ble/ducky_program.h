@@ -32,8 +32,13 @@ struct DuckyProgram {
 
 // Handles a "DEFINE NAME value" line: stores it in `defines` and returns true; false for other lines.
 bool duckyParseDefine(const String &line, std::map<String, String> &defines);
+// Longest line DEFINE expansion may produce. Chained DEFINEs can double a line per step, so
+// without a cap a short payload could exhaust the heap.
+constexpr unsigned int DUCKY_DEFINE_MAX_LINE = 4096;
 // Replaces DEFINE names in `line` ('#'-prefixed names anywhere, others as whole tokens only).
-void duckyApplyDefines(String &line, const std::map<String, String> &defines);
+// Returns false, leaving `line` partly expanded, if a replacement would grow it past
+// DUCKY_DEFINE_MAX_LINE (a line already longer is fine as long as no replacement grows it).
+bool duckyApplyDefines(String &line, const std::map<String, String> &defines);
 
 // True when a line at or after `from` is exactly `token` once trimmed.
 bool duckyLineExistsAfter(const std::vector<String> &lines, size_t from, const char *token);

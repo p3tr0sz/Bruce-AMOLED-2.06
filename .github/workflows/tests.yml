@@ -125,3 +125,31 @@ jobs:
 
       - name: Check size budget
         run: python3 tools/size_budget.py -e ${{ matrix.env }}
+
+  fuzz:
+    name: Fuzz parsers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build fuzzers
+        run: CXX=clang++ tests/fuzz/build.sh
+
+      # A short run per target on every push; it mostly guards against regressions that the
+      # corpus (seeds plus past findings) already reaches. Run longer locally to explore.
+      - name: Fuzz
+        run: |
+          mkdir -p artifacts
+          for t in ducky_expr ducky_program; do
+            mkdir -p work/$t && cp tests/fuzz/corpus/$t/* work/$t/
+            tests/fuzz/build/fuzz_$t work/$t -dict=tests/fuzz/ducky.dict \
+              -max_total_time=120 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=artifacts/${t}-
+          done
+
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: artifacts/
+          if-no-files-found: ignore

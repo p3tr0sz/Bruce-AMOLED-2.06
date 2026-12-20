@@ -317,6 +317,38 @@ void test_define_value_containing_name_does_not_loop() {
     TEST_ASSERT_EQUAL_STRING("#X#X", line.c_str());
 }
 
+void test_define_chain_expansion_is_capped() {
+    // Each DEFINE doubles the line: 26 of them would make 2^25 copies. Must stop at the cap.
+    std::map<String, String> d;
+    String name = "#A";
+    for (int n = 2; n <= 26; n++) {
+        String longer = name + "A";
+        d[longer] = name + name;
+        name = longer;
+    }
+    d["#A"] = "x";
+    String line = "STRING " + name;
+    TEST_ASSERT_FALSE(duckyApplyDefines(line, d));
+    TEST_ASSERT_TRUE(line.length() <= DUCKY_DEFINE_MAX_LINE);
+}
+
+void test_define_long_line_that_does_not_grow_is_fine() {
+    String line;
+    for (int i = 0; i < 5000; i++) line += "a";
+    line += " #N";
+    std::map<String, String> d = {{"#N", "1"}};
+    TEST_ASSERT_TRUE(duckyApplyDefines(line, d));
+    TEST_ASSERT_EQUAL_UINT32(5002, line.length());
+}
+
+void test_define_growth_up_to_cap_is_fine() {
+    std::map<String, String> d = {{"#N", "0123456789"}};
+    String line;
+    for (int i = 0; i < 400; i++) line += "#N"; // 800 chars -> 4000
+    TEST_ASSERT_TRUE(duckyApplyDefines(line, d));
+    TEST_ASSERT_EQUAL_UINT32(4000, line.length());
+}
+
 // ---- line helpers ----
 void test_block_kind() {
     TEST_ASSERT_EQUAL_INT(DuckyBlock_If, duckyBlockKind("IF ($X == 1) THEN"));
@@ -466,6 +498,9 @@ int main() {
     RUN_TEST(test_define_plain_names_whole_token_only);
     RUN_TEST(test_define_longest_name_first);
     RUN_TEST(test_define_value_containing_name_does_not_loop);
+    RUN_TEST(test_define_chain_expansion_is_capped);
+    RUN_TEST(test_define_long_line_that_does_not_grow_is_fine);
+    RUN_TEST(test_define_growth_up_to_cap_is_fine);
     RUN_TEST(test_block_kind);
     RUN_TEST(test_condition_text);
     RUN_TEST(test_function_names_and_calls);

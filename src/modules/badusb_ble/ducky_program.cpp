@@ -27,7 +27,7 @@ bool duckyParseDefine(const String &line, std::map<String, String> &defines) {
 // Replaces whole-token matches only, so a name never matches inside a larger token.
 // '#'-prefixed names are replaced anywhere (even touching other characters, e.g. "abc#NAME");
 // other names only as a whole token.
-void duckyApplyDefines(String &line, const std::map<String, String> &defines) {
+bool duckyApplyDefines(String &line, const std::map<String, String> &defines) {
     // Longest names first so "#AB" is preferred over a shorter "#A".
     std::vector<const std::pair<const String, String> *> ordered;
     ordered.reserve(defines.size());
@@ -49,6 +49,9 @@ void duckyApplyDefines(String &line, const std::map<String, String> &defines) {
             bool rightOk =
                 anywhere || (after >= (int)line.length()) || !isDuckyDefineTokenChar(line.charAt(after));
             if (leftOk && rightOk) {
+                if (value.length() > name.length() &&
+                    line.length() - name.length() + value.length() > DUCKY_DEFINE_MAX_LINE)
+                    return false;
                 line = line.substring(0, pos) + value + line.substring(after);
                 from = pos + value.length();
             } else {
@@ -56,6 +59,7 @@ void duckyApplyDefines(String &line, const std::map<String, String> &defines) {
             }
         }
     }
+    return true;
 }
 
 // True when a line at or after index `from` is exactly `token` (trimmed). Used for the STRING /

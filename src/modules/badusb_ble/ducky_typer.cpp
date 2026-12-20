@@ -1368,7 +1368,10 @@ struct DuckyRunner {
                 if (defaultCmdDelay > 0) waitMs(defaultCmdDelay);
                 return;
             }
-            if (!duckyDefines.empty()) duckyApplyDefines(line, duckyDefines);
+            if (!duckyDefines.empty() && !duckyApplyDefines(line, duckyDefines)) {
+                fail(here, "DEFINE expansion too long");
+                return;
+            }
             String text = line;
             if (stringBlock == 1) text.trim();                 // STRING: whitespace stripped, lines joined
             else if (text.startsWith("\t")) text.remove(0, 1); // STRINGLN: only the first tab stripped
@@ -1400,7 +1403,10 @@ struct DuckyRunner {
 
         // DEFINE stores a constant; every other line has its constants expanded first.
         if (duckyParseDefine(line, duckyDefines)) return;
-        if (!duckyDefines.empty()) duckyApplyDefines(line, duckyDefines);
+        if (!duckyDefines.empty() && !duckyApplyDefines(line, duckyDefines)) {
+            fail(here, "DEFINE expansion too long");
+            return;
+        }
 
         String t = line; // trimmed, after DEFINE expansion
         t.trim();
@@ -1437,7 +1443,10 @@ struct DuckyRunner {
             while (true) {
                 if (next >= lines.size()) return;
                 String nt = lines[next];
-                if (!duckyDefines.empty()) duckyApplyDefines(nt, duckyDefines);
+                if (!duckyDefines.empty() && !duckyApplyDefines(nt, duckyDefines)) {
+                    fail(next, "DEFINE expansion too long");
+                    return;
+                }
                 nt.trim();
                 if (duckyBlockKind(nt) == DuckyBlock_ElseIf) {
                     if (prog.jump[next] < 0) return;
