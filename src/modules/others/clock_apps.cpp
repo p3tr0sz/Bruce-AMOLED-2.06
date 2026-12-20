@@ -1,4 +1,5 @@
 #include "clock_apps.h"
+#include "clock_logic.h"
 #include "core/display.h"
 #include "core/mykeyboard.h"
 #include "core/utils.h"
@@ -13,7 +14,6 @@ namespace {
 
 constexpr int ALARM_MAX = 8;
 constexpr int SNOOZE_MIN = 9;
-constexpr uint8_t MAX_AUTO_SNOOZES = 3; // an alarm left ringing re-rings this many times, then stops
 constexpr uint32_t RING_TIMEOUT_MS = 60000;
 constexpr uint32_t TICK_PERIOD_MS = 250;
 
@@ -245,18 +245,7 @@ void ring(RingKind kind, uint8_t hour, uint8_t minute) {
     // "Snooze" is the first button of an alarm ring; Esc / swipe back / Stop all stop it.
     // An alarm nobody answered snoozes, as phones do, up to MAX_AUTO_SNOOZES times in a row;
     // a tap on Snooze always snoozes and starts the count again.
-    bool doSnooze = false;
-    if (kind == RING_ALARM) {
-        if (chosen == 0) {
-            snooze.autoCount = 0;
-            doSnooze = true;
-        } else if (chosen == -1 && snooze.autoCount < MAX_AUTO_SNOOZES) {
-            snooze.autoCount++;
-            doSnooze = true;
-        } else {
-            snooze.autoCount = 0; // Stop, or out of auto snoozes
-        }
-    }
+    const bool doSnooze = kind == RING_ALARM && clocklogic::afterAlarmRing(chosen, snooze.autoCount);
     if (doSnooze) {
         snooze.active = true;
         snooze.dueMs = millis() + SNOOZE_MIN * 60000UL;
@@ -364,8 +353,7 @@ namespace {
 uint32_t timerLeft() {
     if (tmr.state == T_PAUSED) return tmr.leftMs;
     if (tmr.state != T_RUNNING) return 0;
-    const int32_t left = (int32_t)(tmr.endMs - millis());
-    return left > 0 ? (uint32_t)left : 0;
+    return clocklogic::msLeft(tmr.endMs, millis());
 }
 void timerStart(uint32_t ms) {
     tmr.durationMs = ms;
@@ -458,16 +446,11 @@ void timerApp() {
 // ---- Alarm ----
 namespace {
 
+clocklogic::Alarm toLogic(const BruceConfig::AlarmEntry &a) {
+    return {a.hour, a.minute, a.days, a.enabled};
+}
 int32_t secondsUntil(const BruceConfig::AlarmEntry &a, const struct tm &now) {
-    if (!a.enabled) return -1;
-    const int32_t nowSec = now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec;
-    const int32_t atSec = a.hour * 3600 + a.minute * 60;
-    for (int d = 0; d <= 7; d++) {
-        if (d == 0 && atSec <= now.tm_hour * 3600 + now.tm_min * 60) continue; // this minute has passed
-        const int wday = (now.tm_wday + d) % 7;
-        if (a.days == 0 || (a.days & (1 << wday))) return d * 86400 + atSec - nowSec;
-    }
-    return -1;
+    return clocklogic::secondsUntil(toLogic(a), now);
 }
 
 void toastRingsIn(const BruceConfig::AlarmEntry &a) {
@@ -642,7 +625,7 @@ bool clockEngineTick() {
         ring(RING_TIMER, 0, 0);
         return true;
     }
-    if (snooze.active && (int32_t)(snooze.dueMs - ms) <= 0) {
+    if (snooze.active && clocklogic::reached(snooze.dueMs, ms)) {
         snooze.active = false;
         ring(RING_ALARM, snooze.hour, snooze.minute);
         return true;
@@ -650,7 +633,7 @@ bool clockEngineTick() {
     if (bruceConfig.alarms.empty()) return false;
     if (!clock_set) return false;
     const struct tm now = clockNow();
-    const int32_t minute = now.tm_yday * 1440 + now.tm_hour * 60 + now.tm_min;
+    const int32_t minute = clocklogic::minuteKey(now);
     if (minute == lastAlarmMinute) return false;
     const bool first = lastAlarmMinute < 0;
     lastAlarmMinute = minute;
@@ -658,8 +641,7 @@ bool clockEngineTick() {
     auto list = bruceConfig.alarms;
     for (size_t i = 0; i < list.size(); i++) {
         auto &a = list[i];
-        if (!a.enabled || a.hour != now.tm_hour || a.minute != now.tm_min) continue;
-        if (a.days && !(a.days & (1 << now.tm_wday))) continue;
+        if (!clocklogic::dueAt(toLogic(a), now)) continue;
         if (!a.days) { // "Once" turns itself off
             a.enabled = false;
             bruceConfig.setAlarms(list);

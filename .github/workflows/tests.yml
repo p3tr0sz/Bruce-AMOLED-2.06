@@ -1,0 +1,57 @@
+name: Tests
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [dev, waveshare-amoled-206]
+  pull_request:
+    branches: [main, dev, waveshare-amoled-206]
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: Unit tests (host)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Run unit tests
+        run: pio test -d tests/unit
+
+  ui:
+    name: UI tests (simulator)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev cmake
+
+      - name: Build simulator
+        run: |
+          cmake -S simulator -B simulator/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build simulator/build -j"$(nproc)"
+
+      - name: Run UI tests
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: python3 simulator/tests/run.py
+
+      - name: Upload screenshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-diffs
+          path: simulator/tests/out/*.png
+          if-no-files-found: ignore
