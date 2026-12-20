@@ -15,11 +15,19 @@ ESP32 board settings through its `[env]` section, and the native platform can't 
 
 - `test_clock_logic`: alarm scheduling (`secondsUntil`, `dueAt`), the 3-ring auto-snooze limit,
   and `millis()` wrap-around, from `src/modules/others/clock_logic.h`.
+- `test_ducky`: the DuckyScript 3.0 parser. Covers expression evaluation (precedence,
+  associativity, 16-bit wrap, errors, depth limit, variables, built-ins and calls), `VAR`
+  assignments, `DEFINE` substitution, and the IF / WHILE / FUNCTION jump table with its error
+  messages. Code under test: `src/modules/badusb_ble/ducky_expr.cpp` and `ducky_program.cpp`.
+  The manual on-device payloads in `src/modules/badusb_ble/tests/` still cover typing and the
+  HID side.
 
 ## Adding a suite
 
-Code under test must build without Arduino: move the logic into a plain header (as
-`clock_logic.h` is) and have the firmware call it. Then add
-`test/test_<name>/test_main.cpp` and include headers relative to `src/`.
+Code under test must build without the hardware. Move the logic into its own file that needs at
+most Arduino's `String` (as `clock_logic.h` and `ducky_program.cpp` do) and have the firmware
+call it. `shim/Arduino.h` provides a minimal `String`; extend it when new code needs more. Then
+add `test/test_<name>/test_main.cpp` and include files relative to `src/`. Since
+`test_build_src = no`, a suite `#include`s the `.cpp` files it tests.
 
 CI runs these suites and the simulator UI tests in `.github/workflows/tests.yml`.
